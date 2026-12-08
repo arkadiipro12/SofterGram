@@ -19,7 +19,7 @@ const SignUpPage = () => {
   const validateForm = () => {
     if (!formData.fullName.trim()) return toast.error("Full name is required");
     if (!formData.email.trim()) return toast.error("Email is required");
-    if (!/\S+@\S+\.\S+/.test(formData.email)) return toast.error("Invalid email format");
+    
     if (!formData.password) return toast.error("Password is required");
     if (formData.password.length < 6) return toast.error("Password must be at least 6 characters");
 
@@ -27,12 +27,17 @@ const SignUpPage = () => {
   };
 
   const handleSubmit = (e) => {
-    e.preventDefault();
+  e.preventDefault();
 
-    const success = validateForm();
+  const success = validateForm();
 
-    if (success === true) signup(formData);
-  };
+  if (success === true) {
+    signup({
+      ...formData,
+      email: formData.email.trim().toLowerCase() + "@mygram.local",
+    });
+  }
+};
 
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
