@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { Camera, AtSign, User } from "lucide-react";
 import toast from "react-hot-toast";
@@ -6,6 +6,10 @@ import toast from "react-hot-toast";
 const ProfilePage = () => {
   const { authUser, isUpdatingProfile, updateProfile } = useAuthStore();
   const [selectedImg, setSelectedImg] = useState(null);
+
+  useEffect(() => {
+    setSelectedImg(null);
+  }, [authUser?._id]);
 
   const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];

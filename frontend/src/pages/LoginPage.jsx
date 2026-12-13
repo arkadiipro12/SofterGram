@@ -1,20 +1,24 @@
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import AuthImagePattern from "../components/AuthImagePattern";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Loader2, Lock, UserRound, MessageSquare } from "lucide-react";
 
 const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({ username: "", password: "" });
   const { login, isLoggingIn } = useAuthStore();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    await login({
+    const success = await login({
       username: formData.username.trim().replace(/^@/, "").toLowerCase(),
       password: formData.password,
     });
+    if (success) navigate("/", { replace: true });
   };
 
   return (
@@ -26,8 +30,8 @@ const LoginPage = () => {
               <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
                 <MessageSquare className="w-6 h-6 text-primary" />
               </div>
-              <h1 className="text-2xl font-bold mt-2">Welcome Back</h1>
-              <p className="text-base-content/60">Sign in to your account</p>
+              <h1 className="text-2xl font-bold mt-2">{addingAccount ? "Add an account" : "Welcome Back"}</h1>
+              <p className="text-base-content/60">{addingAccount ? "Sign in to another SofterGram account" : "Sign in to your account"}</p>
             </div>
           </div>
 
@@ -104,7 +108,7 @@ const LoginPage = () => {
           <div className="text-center">
             <p className="text-base-content/60">
               Don&apos;t have an account?{" "}
-              <Link to="/signup" className="link link-primary">Create account</Link>
+              <Link to={addingAccount ? "/signup?add=1" : "/signup"} className="link link-primary">Create account</Link>
             </p>
           </div>
         </div>

@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
 import http from "http";
 import express from "express";
+import { getSessionCookieName } from "./utils.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -27,17 +28,31 @@ function getCookieValue(cookieHeader, cookieName) {
     .map((part) => part.trim())
     .find((part) => part.startsWith(prefix));
 
-  return entry ? decodeURIComponent(entry.slice(prefix.length)) : null;
+  if (!entry) return null;
+  try {
+    return decodeURIComponent(entry.slice(prefix.length));
+  } catch {
+    return null;
+  }
 }
 
-// Authenticate sockets with the same httpOnly JWT cookie as the REST API.
 io.use((socket, next) => {
   try {
-    const token = getCookieValue(socket.handshake.headers.cookie, "jwt");
+    const requestedAccountId = String(socket.handshake.auth?.accountId || "").trim();
+    const cookieName = /^[a-f\d]{24}$/i.test(requestedAccountId)
+      ? getSessionCookieName(requestedAccountId)
+      : "jwt";
+    const token = getCookieValue(socket.handshake.headers.cookie, cookieName);
     if (!token) return next(new Error("Unauthorized"));
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     if (!decoded?.userId) return next(new Error("Unauthorized"));
+    if (
+      requestedAccountId &&
+      String(decoded.userId).toLowerCase() !== requestedAccountId.toLowerCase()
+    ) {
+      return next(new Error("Session does not match the selected account"));
+    }
 
     socket.data.userId = String(decoded.userId);
     return next();

@@ -1,3 +1,4 @@
+import User from "../models/user.model.js";
 import CollectibleUsername from "../models/collectibleUsername.model.js";
 import MarketplaceOrder from "../models/marketplaceOrder.model.js";
 
@@ -11,11 +12,12 @@ const publicCollectible = (item) => ({
   createdAt: item.createdAt,
 });
 
-export const getMarketplaceItems = async (req, res) => {
+export const getMarketplaceItems = async (_req, res) => {
   try {
+    const primaryUsernames = await User.distinct("username");
     const items = await CollectibleUsername.find({
       status: "listed",
-      ownerId: { $ne: req.user._id },
+      username: { $nin: primaryUsernames },
     })
       .sort({ priceTon: 1, createdAt: -1 })
       .lean();
@@ -41,8 +43,25 @@ export const getMyCollectibles = async (req, res) => {
 
 export const requestPurchase = async (req, res) => {
   try {
-    const item = await CollectibleUsername.findOneAndUpdate(
-      { _id: req.params.id, status: "listed", ownerId: { $ne: req.user._id } },
+    const item = await CollectibleUsername.findOne({
+      _id: req.params.id,
+      status: "listed",
+    });
+    if (!item) {
+      return res.status(409).json({ message: "This username is no longer available" });
+    }
+    if (String(item.ownerId || "") === String(req.user._id)) {
+      return res.status(409).json({ message: "You cannot purchase your own listing" });
+    }
+
+    const alreadyPrimary = await User.exists({ username: item.username });
+    if (alreadyPrimary) {
+      await CollectibleUsername.deleteOne({ _id: item._id, status: "listed" });
+      return res.status(409).json({ message: "This username has already been claimed as a primary account name" });
+    }
+
+    const reserved = await CollectibleUsername.findOneAndUpdate(
+      { _id: item._id, status: "listed" },
       {
         $set: {
           status: "reserved",
@@ -53,29 +72,29 @@ export const requestPurchase = async (req, res) => {
       { new: true }
     );
 
-    if (!item) {
+    if (!reserved) {
       return res.status(409).json({ message: "This username is no longer available" });
     }
 
     try {
       const order = await MarketplaceOrder.create({
-        collectibleUsernameId: item._id,
+        collectibleUsernameId: reserved._id,
         buyerId: req.user._id,
-        priceTon: item.priceTon,
+        priceTon: reserved.priceTon,
       });
 
       return res.status(201).json({
         message: "Purchase request created. The administrator must verify payment before the nickname is transferred.",
         order: {
           _id: order._id,
-          username: item.username,
+          username: reserved.username,
           priceTon: order.priceTon,
           status: order.status,
         },
       });
     } catch (error) {
       await CollectibleUsername.updateOne(
-        { _id: item._id, status: "reserved", reservedBy: req.user._id },
+        { _id: reserved._id, status: "reserved", reservedBy: req.user._id },
         { $set: { status: "listed" }, $unset: { reservedBy: 1, reservedAt: 1 } }
       );
       throw error;
@@ -93,13 +112,22 @@ export const listMyCollectible = async (req, res) => {
   }
 
   try {
-    const item = await CollectibleUsername.findOneAndUpdate(
-      { _id: req.params.id, ownerId: req.user._id, status: "owned" },
-      { $set: { status: "listed", priceTon, active: false } },
-      { new: true, runValidators: true }
-    );
-    if (!item) return res.status(404).json({ message: "Owned username not found" });
-    return res.status(200).json(publicCollectible(item));
+    const current = await CollectibleUsername.findOne({
+      _id: req.params.id,
+      ownerId: req.user._id,
+      status: "owned",
+    });
+    if (!current) return res.status(404).json({ message: "Owned username not found" });
+
+    if (await User.exists({ username: current.username })) {
+      return res.status(409).json({ message: "This nickname is already used as a primary SofterGram username" });
+    }
+
+    current.status = "listed";
+    current.priceTon = priceTon;
+    current.active = false;
+    await current.save();
+    return res.status(200).json(publicCollectible(current));
   } catch (error) {
     console.error("Could not list owned username:", error);
     return res.status(500).json({ message: "Could not list username" });

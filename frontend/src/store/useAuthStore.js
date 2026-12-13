@@ -4,10 +4,66 @@ import toast from "react-hot-toast";
 import { io } from "socket.io-client";
 
 const BASE_URL = import.meta.env.MODE === "development" ? "http://localhost:5001" : window.location.origin;
+const ACCOUNT_STORAGE_KEY = "softergram_accounts_v1";
+const ACTIVE_ACCOUNT_STORAGE_KEY = "softergram_active_account_v1";
 const getErrorMessage = (error, fallback) => error?.response?.data?.message || error?.message || fallback;
+
+function readAccounts() {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(ACCOUNT_STORAGE_KEY) || "[]");
+    return Array.isArray(value) ? value.filter((account) => account && /^[a-f\d]{24}$/i.test(account._id)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function readActiveAccountId() {
+  try {
+    return window.localStorage.getItem(ACTIVE_ACCOUNT_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function writeAccounts(accounts) {
+  try {
+    window.localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(accounts));
+  } catch {
+    // Account sessions remain on the server as HttpOnly cookies.
+  }
+}
+
+function writeActiveAccountId(accountId) {
+  try {
+    if (accountId) {
+      window.localStorage.setItem(ACTIVE_ACCOUNT_STORAGE_KEY, accountId);
+    } else {
+      window.localStorage.removeItem(ACTIVE_ACCOUNT_STORAGE_KEY);
+    }
+  } catch {
+    // The account can still be used during this page session.
+  }
+}
+
+function rememberAccount(user) {
+  const account = {
+    _id: String(user._id),
+    username: user.username,
+    fullName: user.fullName,
+    profilePic: user.profilePic || "",
+    role: user.role || "user",
+  };
+  const accounts = readAccounts().filter((item) => item._id !== account._id);
+  accounts.unshift(account);
+  writeAccounts(accounts);
+  writeActiveAccountId(account._id);
+  return { accounts, activeAccountId: account._id };
+}
 
 export const useAuthStore = create((set, get) => ({
   authUser: null,
+  accounts: readAccounts(),
+  activeAccountId: readActiveAccountId(),
   isSigningUp: false,
   isLoggingIn: false,
   isUpdatingProfile: false,
@@ -18,12 +74,20 @@ export const useAuthStore = create((set, get) => ({
   checkAuth: async () => {
     try {
       const res = await axiosInstance.get("/auth/check");
-      set({ authUser: res.data });
+      const remembered = rememberAccount(res.data);
+      set({
+        authUser: res.data,
+        accounts: remembered.accounts,
+        activeAccountId: remembered.activeAccountId,
+      });
       get().connectSocket();
     } catch (error) {
-      set({ authUser: null });
-      get().disconnectSocket();
-      if (error?.response?.status !== 401) console.error("Error in checkAuth:", error);
+      if (error?.response?.status === 401) {
+        set({ authUser: null });
+        get().disconnectSocket();
+      } else {
+        console.error("Error in checkAuth:", error);
+      }
     } finally {
       set({ isCheckingAuth: false });
     }
@@ -33,7 +97,13 @@ export const useAuthStore = create((set, get) => ({
     set({ isSigningUp: true });
     try {
       const res = await axiosInstance.post("/auth/signup", data);
-      set({ authUser: res.data });
+      get().disconnectSocket();
+      const remembered = rememberAccount(res.data);
+      set({
+        authUser: res.data,
+        accounts: remembered.accounts,
+        activeAccountId: remembered.activeAccountId,
+      });
       toast.success("Account created successfully");
       get().connectSocket();
       return true;
@@ -49,7 +119,13 @@ export const useAuthStore = create((set, get) => ({
     set({ isLoggingIn: true });
     try {
       const res = await axiosInstance.post("/auth/login", data);
-      set({ authUser: res.data });
+      get().disconnectSocket();
+      const remembered = rememberAccount(res.data);
+      set({
+        authUser: res.data,
+        accounts: remembered.accounts,
+        activeAccountId: remembered.activeAccountId,
+      });
       toast.success("Logged in successfully");
       get().connectSocket();
       return true;
@@ -61,12 +137,68 @@ export const useAuthStore = create((set, get) => ({
     }
   },
 
+  switchAccount: async (accountId) => {
+    const account = get().accounts.find((item) => item._id === accountId);
+    if (!account) return false;
+    if (get().activeAccountId === accountId) return true;
+
+    get().disconnectSocket();
+    writeActiveAccountId(accountId);
+    set({
+      activeAccountId: accountId,
+      authUser: account,
+      isCheckingAuth: true,
+    });
+
+    try {
+      const res = await axiosInstance.get("/auth/check");
+      const remembered = rememberAccount(res.data);
+      set({
+        authUser: res.data,
+        accounts: remembered.accounts,
+        activeAccountId: remembered.activeAccountId,
+      });
+      get().connectSocket();
+      return true;
+    } catch (error) {
+      toast.error(getErrorMessage(error, "This account session has expired. Sign in again."));
+      set({ authUser: null });
+      return false;
+    } finally {
+      set({ isCheckingAuth: false });
+    }
+  },
+
   logout: async () => {
+    const activeAccountId = get().activeAccountId;
     try {
       await axiosInstance.post("/auth/logout");
       get().disconnectSocket();
-      set({ authUser: null, onlineUsers: [] });
-      toast.success("Logged out successfully");
+
+      const accounts = get().accounts.filter((item) => item._id !== activeAccountId);
+      writeAccounts(accounts);
+
+      if (accounts.length) {
+        const nextAccountId = accounts[0]._id;
+        writeActiveAccountId(nextAccountId);
+        set({
+          accounts,
+          activeAccountId: nextAccountId,
+          authUser: accounts[0],
+          isCheckingAuth: true,
+        });
+        await get().checkAuth();
+      } else {
+        writeActiveAccountId("");
+        set({
+          accounts: [],
+          activeAccountId: "",
+          authUser: null,
+          onlineUsers: [],
+        });
+      }
+
+      toast.success("Logged out of this account");
     } catch (error) {
       toast.error(getErrorMessage(error, "Could not log out"));
     }
@@ -76,7 +208,12 @@ export const useAuthStore = create((set, get) => ({
     set({ isUpdatingProfile: true });
     try {
       const res = await axiosInstance.put("/auth/update-profile", data);
-      set({ authUser: res.data });
+      const remembered = rememberAccount(res.data);
+      set({
+        authUser: res.data,
+        accounts: remembered.accounts,
+        activeAccountId: remembered.activeAccountId,
+      });
       toast.success("Profile updated successfully");
       return true;
     } catch (error) {
@@ -112,12 +249,13 @@ export const useAuthStore = create((set, get) => ({
   },
 
   connectSocket: () => {
-    const { authUser, socket } = get();
+    const { authUser, socket, activeAccountId } = get();
     if (!authUser?._id || socket) return;
 
     const nextSocket = io(BASE_URL, {
       withCredentials: true,
       reconnection: true,
+      auth: { accountId: activeAccountId || authUser._id },
     });
 
     nextSocket.on("getOnlineUsers", (userIds) => set({ onlineUsers: userIds }));

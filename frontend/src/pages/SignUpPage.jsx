@@ -1,22 +1,27 @@
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { Eye, EyeOff, Loader2, Lock, MessageSquare, User, AtSign } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import AuthImagePattern from "../components/AuthImagePattern";
 import toast from "react-hot-toast";
 
 const USERNAME_PATTERN = /^@?[a-zA-Z0-9_]{3,24}$/;
+const MAX_PASSWORD_BYTES = 1024 * 1024;
 
 const SignUpPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({ fullName: "", username: "", password: "" });
   const { signup, isSigningUp } = useAuthStore();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     const fullName = formData.fullName.trim();
     const username = formData.username.trim().replace(/^@/, "").toLowerCase();
+    const passwordBytes = new TextEncoder().encode(formData.password).length;
 
     if (fullName.length < 2 || fullName.length > 60) {
       toast.error("Full name must contain 2–60 characters");
@@ -26,12 +31,17 @@ const SignUpPage = () => {
       toast.error("Username must be 3–24 letters, numbers, or underscores");
       return;
     }
-    if (formData.password.length < 6 || new TextEncoder().encode(formData.password).length > 72) {
-      toast.error("Password must contain at least 6 characters and no more than 72 UTF-8 bytes");
+    if (formData.password.length === 0) {
+      toast.error("Enter a password");
+      return;
+    }
+    if (passwordBytes > MAX_PASSWORD_BYTES) {
+      toast.error("Password is too large");
       return;
     }
 
-    await signup({ fullName, username, password: formData.password });
+    const success = await signup({ fullName, username, password: formData.password });
+    if (success) navigate("/", { replace: true });
   };
 
   return (
@@ -43,7 +53,7 @@ const SignUpPage = () => {
               <div className="size-12 rounded-xl bg-primary/10 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
                 <MessageSquare className="size-6 text-primary" />
               </div>
-              <h1 className="text-2xl font-bold mt-2">Create Account</h1>
+              <h1 className="text-2xl font-bold mt-2">{addingAccount ? "Create another account" : "Create Account"}</h1>
               <p className="text-base-content/60">Get started with your free account</p>
             </div>
           </div>
@@ -115,9 +125,8 @@ const SignUpPage = () => {
                   name="new-password"
                   autoComplete="new-password"
                   required
-                  minLength={6}
                   className="input input-bordered w-full pl-10 pr-12"
-                  placeholder="••••••••"
+                  placeholder="Choose any password"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 />
@@ -134,6 +143,9 @@ const SignUpPage = () => {
                   )}
                 </button>
               </div>
+              <label className="label">
+                <span className="label-text-alt text-base-content/50">No minimum length. Use a password you can remember and keep private.</span>
+              </label>
             </div>
 
             <button type="submit" className="btn btn-primary w-full" disabled={isSigningUp}>
@@ -146,7 +158,7 @@ const SignUpPage = () => {
           <div className="text-center">
             <p className="text-base-content/60">
               Already have an account?{" "}
-              <Link to="/login" className="link link-primary">Sign in</Link>
+              <Link to={addingAccount ? "/login?add=1" : "/login"} className="link link-primary">Sign in</Link>
             </p>
           </div>
         </div>

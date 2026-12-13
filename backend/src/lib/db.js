@@ -18,5 +18,6 @@ export const connectDB = async () => {
     { unique: true, name: "username_1" }
   );
   await ensureAdminAccount();
+
   return connection;
 };

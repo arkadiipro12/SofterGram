@@ -10,7 +10,6 @@ export const getAdminUsers = async (_req, res) => {
     const users = await User.find({})
       .select("_id username fullName role telegramUsername createdAt")
       .sort({ createdAt: -1 })
-      .limit(500)
       .lean();
     return res.status(200).json(users);
   } catch (error) {
@@ -107,6 +106,12 @@ export const grantUsername = async (req, res) => {
   try {
     const target = await User.findOne({ username: targetUsername }).select("_id username");
     if (!target) return res.status(404).json({ message: "Recipient user not found" });
+
+    const currentItem = await CollectibleUsername.findById(req.params.id).select("username");
+    if (!currentItem) return res.status(404).json({ message: "Username not found" });
+    if (await User.exists({ username: currentItem.username })) {
+      return res.status(409).json({ message: "This nickname is already used as a primary SofterGram username" });
+    }
 
     const item = await CollectibleUsername.findOneAndUpdate(
       { _id: req.params.id, status: { $in: ["listed", "delisted", "owned"] } },

@@ -1,9 +1,10 @@
-import bcrypt from "bcryptjs";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import cloudinary from "../lib/cloudinary.js";
 import { generateToken } from "../lib/utils.js";
+import { hashPassword, verifyPassword, PASSWORD_SCHEME, MAX_PASSWORD_BYTES } from "../lib/password.js";
 import User from "../models/user.model.js";
 import CollectibleUsername from "../models/collectibleUsername.model.js";
+import MarketplaceOrder from "../models/marketplaceOrder.model.js";
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,24}$/;
 
@@ -30,11 +31,11 @@ export const signup = async (req, res) => {
   const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
   const username = normalizeUsername(body.username);
   const password = typeof body.password === "string" ? body.password : "";
-  const reservedAdminUsername = normalizeUsername(process.env.ADMIN_USERNAME || "sonia");
+  const reservedAdminUsername = normalizeUsername(process.env.ADMIN_USERNAME || "softerx");
 
   try {
-    if (!fullName || !username || !password) {
-      return res.status(400).json({ message: "All fields are required" });
+    if (!fullName || !username || password.length === 0) {
+      return res.status(400).json({ message: "Full name, username and password are required" });
     }
     if (fullName.length < 2 || fullName.length > 60) {
       return res.status(400).json({ message: "Name must contain 2–60 characters" });
@@ -47,20 +48,56 @@ export const signup = async (req, res) => {
     if (username === reservedAdminUsername) {
       return res.status(409).json({ message: "This username is reserved" });
     }
-    if (password.length < 6 || Buffer.byteLength(password, "utf8") > 72) {
-      return res.status(400).json({ message: "Password must contain at least 6 characters and no more than 72 UTF-8 bytes" });
+    if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
+      return res.status(413).json({ message: "Password is too large" });
     }
 
-    const [existingUser, existingCollectible] = await Promise.all([
-      User.findOne({ username }).select("_id"),
-      CollectibleUsername.findOne({ username }).select("_id"),
-    ]);
-    if (existingUser || existingCollectible) {
-      return res.status(409).json({ message: "This username is already taken or reserved in the marketplace" });
+    const existingUser = await User.findOne({ username }).select("_id");
+    if (existingUser) {
+      return res.status(409).json({ message: "This username is already taken" });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 12);
-    const newUser = await User.create({ fullName, username, password: hashedPassword });
+    const marketplaceItem = await CollectibleUsername.findOne({ username });
+    if (marketplaceItem?.status === "reserved") {
+      return res.status(409).json({
+        message: "This username has a pending purchase and cannot be claimed right now",
+      });
+    }
+
+    const hashedPassword = await hashPassword(password);
+    const newUser = await User.create({
+      fullName,
+      username,
+      password: hashedPassword,
+      passwordScheme: PASSWORD_SCHEME,
+    });
+
+    // A username claimed as a primary SofterGram account disappears from the
+    // marketplace. Pending requests for that catalogue entry are cancelled.
+    if (marketplaceItem && marketplaceItem.status === "listed") {
+      try {
+        await MarketplaceOrder.updateMany(
+          {
+            collectibleUsernameId: marketplaceItem._id,
+            status: { $in: ["pending", "processing"] },
+          },
+          {
+            $set: {
+              status: "cancelled",
+              adminNote: "Username was claimed as a primary SofterGram account handle.",
+            },
+          }
+        );
+        await CollectibleUsername.deleteOne({
+          _id: marketplaceItem._id,
+          status: "listed",
+        });
+      } catch (cleanupError) {
+        // The public catalogue also filters primary account usernames. Never
+        // report signup as failed after the account itself was already created.
+        console.error("Could not remove claimed marketplace listing:", cleanupError);
+      }
+    }
 
     generateToken(newUser._id, res);
     return res.status(201).json(publicUser(newUser));
@@ -79,19 +116,22 @@ export const login = async (req, res) => {
   const password = typeof body.password === "string" ? body.password : "";
 
   try {
-    if (!username || !password) {
+    if (!username || password.length === 0) {
       return res.status(400).json({ message: "Username and password are required" });
     }
     if (!USERNAME_PATTERN.test(username)) {
       return res.status(401).json({ message: "Incorrect username or password" });
     }
+    if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
+      return res.status(413).json({ message: "Password is too large" });
+    }
 
-    const user = await User.findOne({ username }).select("+password");
+    const user = await User.findOne({ username }).select("+password +passwordScheme");
     if (!user) {
       return res.status(401).json({ message: "Incorrect username or password" });
     }
 
-    const isPasswordCorrect = await bcrypt.compare(password, user.password);
+    const isPasswordCorrect = await verifyPassword(user, password);
     if (!isPasswordCorrect) {
       return res.status(401).json({ message: "Incorrect username or password" });
     }
@@ -104,14 +144,18 @@ export const login = async (req, res) => {
   }
 };
 
-export const logout = (_req, res) => {
+export const logout = (req, res) => {
   const cookieOptions = {
     httpOnly: true,
     sameSite: "strict",
     secure: process.env.NODE_ENV !== "development",
+    path: "/",
   };
 
-  res.clearCookie("jwt", { ...cookieOptions, path: "/" });
+  if (req.sessionCookieName) {
+    res.clearCookie(req.sessionCookieName, cookieOptions);
+  }
+  res.clearCookie("jwt", cookieOptions);
   res.clearCookie("jwt", { ...cookieOptions, path: "/api/auth" });
   return res.status(200).json({ message: "Logged out successfully" });
 };

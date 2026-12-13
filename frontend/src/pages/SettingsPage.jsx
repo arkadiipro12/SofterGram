@@ -4,6 +4,7 @@ import { Moon, Sun, Send, ShoppingBag, Power, Tag, XCircle } from "lucide-react"
 import toast from "react-hot-toast";
 import { axiosInstance } from "../lib/axios";
 import { useThemeStore } from "../store/useThemeStore";
+import { useAuthStore } from "../store/useAuthStore";
 import TelegramLinkButton from "../components/TelegramLinkButton";
 
 const PREVIEW_MESSAGES = [
@@ -15,6 +16,7 @@ const MyNicknames = () => {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [priceInputs, setPriceInputs] = useState({});
+  const { authUser } = useAuthStore();
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -26,9 +28,10 @@ const MyNicknames = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [authUser?._id]);
 
   useEffect(() => {
+    setPriceInputs({});
     loadItems();
   }, [loadItems]);
 

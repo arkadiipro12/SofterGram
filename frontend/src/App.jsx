@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Loader } from "lucide-react";
 import { Toaster } from "react-hot-toast";
 
@@ -19,14 +19,18 @@ const App = () => {
   const { authUser, checkAuth, isCheckingAuth } = useAuthStore();
   const { setSelectedUser } = useChatStore();
   const { theme } = useThemeStore();
+  const authUserId = authUser?._id || null;
+  const location = useLocation();
+  const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   useEffect(() => {
     checkAuth();
   }, [checkAuth]);
 
   useEffect(() => {
-    if (!authUser) setSelectedUser(null);
-  }, [authUser, setSelectedUser]);
+    // Do not carry a selected conversation from one signed-in account to another.
+    setSelectedUser(null);
+  }, [authUserId, setSelectedUser]);
 
   if (isCheckingAuth) {
     return (
@@ -42,11 +46,11 @@ const App = () => {
       <div className="pt-16">
         <Routes>
           <Route path="/" element={authUser ? <HomePage /> : <Navigate to="/login" replace />} />
-          <Route path="/signup" element={!authUser ? <SignUpPage /> : <Navigate to="/" replace />} />
-          <Route path="/login" element={!authUser ? <LoginPage /> : <Navigate to="/" replace />} />
+          <Route path="/signup" element={!authUser || addingAccount ? <SignUpPage /> : <Navigate to="/" replace />} />
+          <Route path="/login" element={!authUser || addingAccount ? <LoginPage /> : <Navigate to="/" replace />} />
           <Route path="/settings" element={authUser ? <SettingsPage /> : <Navigate to="/login" replace />} />
           <Route path="/profile" element={authUser ? <ProfilePage /> : <Navigate to="/login" replace />} />
-          <Route path="/marketplace" element={authUser ? <MarketplacePage /> : <Navigate to="/login" replace />} />
+          <Route path="/marketplace" element={<MarketplacePage />} />
           <Route path="/admin" element={authUser?.role === "admin" ? <AdminPage /> : <Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -10,13 +10,13 @@ function getInitials(name = "?") {
 
 const Sidebar = () => {
   const { getUsers, users, selectedUser, setSelectedUser, isUsersLoading } = useChatStore();
-  const { onlineUsers } = useAuthStore();
+  const { onlineUsers, authUser } = useAuthStore();
   const [showOnlineOnly, setShowOnlineOnly] = useState(false);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
     getUsers();
-  }, [getUsers]);
+  }, [getUsers, authUser?._id]);
 
   const filteredUsers = useMemo(() => {
     const query = search.trim().replace(/^@/, "").toLowerCase();

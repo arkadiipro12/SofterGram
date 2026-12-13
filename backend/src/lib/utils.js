@@ -1,7 +1,9 @@
 import jwt from "jsonwebtoken";
 
+export const getSessionCookieName = (userId) => `sg_session_${String(userId)}`;
+
 export const generateToken = (userId, res) => {
-  const token = jwt.sign({ userId }, process.env.JWT_SECRET, {
+  const token = jwt.sign({ userId: String(userId) }, process.env.JWT_SECRET, {
     expiresIn: "7d",
   });
 
@@ -13,15 +15,13 @@ export const generateToken = (userId, res) => {
     path: "/",
   };
 
-  // Clear the path-scoped cookie used by older releases before setting the
-  // root-scoped cookie required by both /api/auth and /api/messages.
-  res.clearCookie("jwt", {
-    httpOnly: true,
-    sameSite: "strict",
-    secure: process.env.NODE_ENV !== "development",
-    path: "/api/auth",
-  });
-  res.cookie("jwt", token, cookieOptions);
+  // Every SofterGram account receives its own cookie. Switching accounts
+  // changes the selected account header, not the other account's session.
+  res.cookie(getSessionCookieName(userId), token, cookieOptions);
+
+  // Migrate the single-cookie session used by older SofterGram releases.
+  res.clearCookie("jwt", { ...cookieOptions, path: "/" });
+  res.clearCookie("jwt", { ...cookieOptions, path: "/api/auth" });
 
   return token;
 };
