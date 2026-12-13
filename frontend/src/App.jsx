@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { Loader } from "lucide-react";
 import { Toaster } from "react-hot-toast";
 
@@ -20,15 +20,12 @@ const App = () => {
   const { setSelectedUser } = useChatStore();
   const { theme } = useThemeStore();
   const authUserId = authUser?._id || null;
-  const location = useLocation();
-  const addingAccount = new URLSearchParams(location.search).get("add") === "1";
 
   useEffect(() => {
     checkAuth();
   }, [checkAuth]);
 
   useEffect(() => {
-    // Do not carry a selected conversation from one signed-in account to another.
     setSelectedUser(null);
   }, [authUserId, setSelectedUser]);
 
@@ -46,8 +43,9 @@ const App = () => {
       <div className="pt-16">
         <Routes>
           <Route path="/" element={authUser ? <HomePage /> : <Navigate to="/login" replace />} />
-          <Route path="/signup" element={!authUser || addingAccount ? <SignUpPage /> : <Navigate to="/" replace />} />
-          <Route path="/login" element={!authUser || addingAccount ? <LoginPage /> : <Navigate to="/" replace />} />
+          {/* Keep auth pages reachable while signed in, allowing account addition. */}
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/login" element={<LoginPage />} />
           <Route path="/settings" element={authUser ? <SettingsPage /> : <Navigate to="/login" replace />} />
           <Route path="/profile" element={authUser ? <ProfilePage /> : <Navigate to="/login" replace />} />
           <Route path="/marketplace" element={<MarketplacePage />} />

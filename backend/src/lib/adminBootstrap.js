@@ -29,6 +29,12 @@ async function removeAdminNameFromMarketplace(username) {
   await CollectibleUsername.deleteOne({ _id: listing._id, status: "listed" });
 }
 
+/**
+ * ADMIN_PASSWORD is a private deployment secret. On every boot it guarantees
+ * that the configured admin handle exists, has the admin role, and can be
+ * accessed with that secret. This also recovers installations where the
+ * handle was previously registered as an ordinary account.
+ */
 export async function ensureAdminAccount() {
   const username = normalize(process.env.ADMIN_USERNAME || "softerx");
   const password = process.env.ADMIN_PASSWORD;
@@ -38,56 +44,56 @@ export async function ensureAdminAccount() {
     throw new Error("ADMIN_USERNAME must contain 3–24 letters, numbers, or underscores.");
   }
 
-  // The administrator handle is never offered in the public catalogue,
-  // including when the admin password has not yet been configured.
   await removeAdminNameFromMarketplace(username);
 
   if (typeof password !== "string" || password.length === 0) {
     console.warn(
-      `Admin bootstrap skipped: set ADMIN_PASSWORD in the server environment. Reserved admin username: @${username}.`
+      `Admin bootstrap skipped: set ADMIN_PASSWORD in Render Environment. Reserved admin username: @${username}.`
     );
     return;
   }
+
   if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
     throw new Error("ADMIN_PASSWORD is too long.");
   }
   if (password.length < 12) {
-    console.warn("ADMIN_PASSWORD is short. A unique password of at least 12 characters is recommended.");
+    console.warn("ADMIN_PASSWORD is shorter than 12 characters. Use a unique, longer secret for public deployments.");
   }
 
-  const existing = await User.findOne({ username }).select("+password +passwordScheme");
-  if (!existing) {
-    const hashedPassword = await hashPassword(password);
-    await User.create({
+  let user = await User.findOne({ username }).select("+password +passwordScheme");
+
+  if (!user) {
+    user = new User({
       username,
       fullName: fullName || "Sonia",
-      password: hashedPassword,
+      password: await hashPassword(password),
       passwordScheme: PASSWORD_SCHEME,
       role: "admin",
     });
-    console.log(`Admin account @${username} created from private environment configuration.`);
+    await user.save();
+    console.log(`Admin account @${username} created and enabled.`);
     return;
   }
 
-  if (existing.role === "admin") {
-    if (fullName && existing.fullName !== fullName) {
-      existing.fullName = fullName;
-      await existing.save();
-    }
-    console.log(`Admin account @${username} is ready.`);
-    return;
-  }
-
-  const passwordMatches = await verifyPassword(existing, password);
+  // Check first to avoid expensive re-hashing on every restart when the
+  // configured password has not changed.
+  const passwordMatches = await verifyPassword(user, password);
   if (!passwordMatches) {
-    console.error(
-      `Admin bootstrap skipped: @${username} already exists as a normal user. Choose another ADMIN_USERNAME or set ADMIN_PASSWORD to that account's current password.`
-    );
-    return;
+    user.password = await hashPassword(password);
+    user.passwordScheme = PASSWORD_SCHEME;
   }
 
-  existing.role = "admin";
-  existing.fullName = fullName || existing.fullName || "Sonia";
-  await existing.save();
-  console.log(`Existing account @${username} promoted to admin after password verification.`);
+  const roleChanged = user.role !== "admin";
+  const nameChanged = Boolean(fullName) && user.fullName !== fullName;
+
+  user.role = "admin";
+  if (fullName) user.fullName = fullName;
+
+  if (!passwordMatches || roleChanged || nameChanged || user.isModified()) {
+    await user.save();
+  }
+
+  console.log(
+    `Admin account @${username} is ready; ${roleChanged ? "admin role enabled" : "admin role confirmed"}.`
+  );
 }

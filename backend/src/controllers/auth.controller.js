@@ -105,8 +105,12 @@ export const signup = async (req, res) => {
     if (error?.code === 11000) {
       return res.status(409).json({ message: "This username is already taken" });
     }
+    if (error?.name === "ValidationError") {
+      const message = Object.values(error.errors || {}).map((item) => item.message).join("; ");
+      return res.status(400).json({ message: message || "Please check the account details and try again" });
+    }
     console.error("Error in signup controller:", error);
-    return res.status(500).json({ message: "Internal server error" });
+    return res.status(500).json({ message: "Account creation failed. Check the backend logs for details." });
   }
 };
 
@@ -140,7 +144,7 @@ export const login = async (req, res) => {
     return res.status(200).json(publicUser(user));
   } catch (error) {
     console.error("Error in login controller:", error);
-    return res.status(500).json({ message: "Internal server error" });
+    return res.status(500).json({ message: "Sign-in failed. Check the backend logs for details." });
   }
 };
 

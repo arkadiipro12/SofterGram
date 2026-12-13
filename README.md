@@ -40,15 +40,14 @@ CLOUDINARY_API_SECRET=your_api_secret
 NODE_ENV=development
 CLIENT_URL=http://localhost:5173
 
-# Telegram bot (same bot is used for login and Stars payments)
 TELEGRAM_BOT_TOKEN=your_bot_token
 TELEGRAM_WEBHOOK_SECRET=generate_a_private_random_secret
 PUBLIC_BACKEND_URL=https://your-backend.onrender.com
 
-# Admin account defaults: username @SofterX, display name Sonia
+# Admin defaults
 ADMIN_USERNAME=softerx
 ADMIN_DISPLAY_NAME=Sonia
-ADMIN_PASSWORD=use_a_private_random_password
+ADMIN_PASSWORD=your_private_admin_password
 ```
 
 Set this frontend build variable:
@@ -56,6 +55,21 @@ Set this frontend build variable:
 ```env
 VITE_TELEGRAM_BOT_USERNAME=your_bot_username_without_at
 ```
+
+### Admin account recovery
+
+The server reserves `@softerx` by default and creates/promotes it as an administrator during startup when `ADMIN_PASSWORD` is set. The private Render environment variable is authoritative: if an older SofterGram database already contains `@softerx` as a normal account, startup now promotes that account to admin and resets its password to the configured `ADMIN_PASSWORD`. This recovery does not require the old account password.
+
+To recover admin access:
+
+1. Open Render → your backend service → Environment.
+2. Set `ADMIN_USERNAME=softerx`.
+3. Set `ADMIN_DISPLAY_NAME=Sonia`.
+4. Set `ADMIN_PASSWORD` to the password you want to use for admin login.
+5. Save changes and redeploy the backend.
+6. Sign out of any old session, then sign in as `SofterX` using the exact `ADMIN_PASSWORD` value. Refresh the site once after login if the admin link was already open.
+
+Do not put the admin password in frontend environment variables or GitHub source code. Use a strong private password of at least 12 characters for a public deployment. If `ADMIN_PASSWORD` is absent, the server deliberately does not create an administrator with a public default password.
 
 ### Telegram configuration
 
@@ -72,8 +86,6 @@ Do not put the Telegram bot token in a `VITE_*` variable or frontend source code
 SofterGram sells digital username access, so checkout uses Telegram Stars and the `XTR` currency. When a user requests a nickname, the backend reserves it and creates a Telegram invoice link. Telegram sends a pre-checkout update, then sends a successful-payment update after the user pays. The backend validates the invoice payload, Telegram user ID, currency, amount, and reserved listing before assigning the nickname.
 
 A completed sale is written to the `marketplacesales` MongoDB collection with the username, buyer, seller (if any), Stars amount, Telegram charge ID, and sale timestamp. Duplicate Telegram webhook deliveries do not create duplicate sale records. Invalid or late payments are refunded using Telegram's `refundStarPayment` method.
-
-Telegram controls the actual value and purchase price of Stars. SofterGram admins can change how many Stars each nickname costs and set the default price for new listings; they cannot change Telegram's Star exchange value.
 
 The Telegram bot receives the Stars payment. This version records seller identity in the sales history, but it does not automatically distribute Stars or cash proceeds to third-party sellers. Do not promise seller payouts until a separate payout/settlement process is implemented.
 
@@ -110,7 +122,7 @@ SofterGram includes a web app manifest and service worker. After it is deployed 
 - **Android:** open the website in Chrome → menu → Install app (or Add to Home screen).
 - **iPhone / iPad:** open the website in Safari → Share → Add to Home Screen.
 
-This creates an installable PWA shortcut with a standalone app window. It is not yet a separately signed App Store or Google Play native application. Push notifications and app-store publishing are not included in this PWA update.
+This creates an installable PWA shortcut with a standalone app window. It is not yet a separately signed App Store or Google Play native application.
 
 ## Username migration
 
@@ -120,7 +132,7 @@ The backend runs an idempotent MongoDB migration before accepting requests. It d
 
 ## Multiple accounts
 
-Each logged-in account receives a separate HttpOnly cookie named for that account ID. The frontend stores only the account ID, username, full name, and avatar for the account switcher; JWTs and passwords are never stored in localStorage.
+Each logged-in account receives a separate HttpOnly cookie named for that account ID. The frontend stores only the account ID, username, full name, and avatar for the account switcher; JWTs and passwords are never stored in localStorage. Auth pages remain accessible while signed in so a user can add another account directly.
 
 ## Marketplace notes
 

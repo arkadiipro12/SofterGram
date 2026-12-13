@@ -8,17 +8,27 @@ export const protectRoute = async (req, res, next) => {
   try {
     const requestedAccountId = String(req.get("X-SofterGram-Account") || "").trim();
     let cookieName = "jwt";
+    let token = req.cookies?.jwt;
 
     if (requestedAccountId) {
       if (!ACCOUNT_ID_PATTERN.test(requestedAccountId)) {
         return res.status(400).json({ message: "Invalid active account selector" });
       }
-      cookieName = getSessionCookieName(requestedAccountId);
+
+      const accountCookieName = getSessionCookieName(requestedAccountId);
+      const accountToken = req.cookies?.[accountCookieName];
+
+      if (accountToken) {
+        cookieName = accountCookieName;
+        token = accountToken;
+      }
+      // Compatibility: older SofterGram versions used one "jwt" cookie.
+      // When a browser still has an old selected-account ID, let that
+      // authenticated legacy session migrate instead of returning a dead 401.
     }
 
-    const token = req.cookies?.[cookieName];
     if (!token) {
-      return res.status(401).json({ message: "Unauthorized - No session for this account" });
+      return res.status(401).json({ message: "Unauthorized - Please sign in again" });
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
@@ -27,6 +37,7 @@ export const protectRoute = async (req, res, next) => {
     }
 
     if (
+      cookieName !== "jwt" &&
       requestedAccountId &&
       String(decoded.userId).toLowerCase() !== requestedAccountId.toLowerCase()
     ) {
@@ -39,7 +50,9 @@ export const protectRoute = async (req, res, next) => {
     }
 
     req.user = user;
-    req.sessionCookieName = cookieName;
+    req.sessionCookieName = cookieName === "jwt"
+      ? getSessionCookieName(user._id)
+      : cookieName;
     return next();
   } catch (error) {
     if (error?.name === "JsonWebTokenError" || error?.name === "TokenExpiredError") {
