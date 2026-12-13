@@ -1,115 +1,57 @@
 import { config } from "dotenv";
+import bcrypt from "bcryptjs";
 import { connectDB } from "../lib/db.js";
 import User from "../models/user.model.js";
 
 config();
 
 const seedUsers = [
-  // Female Users
-  {
-    email: "emma.thompson@example.com",
-    fullName: "Emma Thompson",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/women/1.jpg",
-  },
-  {
-    email: "olivia.miller@example.com",
-    fullName: "Olivia Miller",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/women/2.jpg",
-  },
-  {
-    email: "sophia.davis@example.com",
-    fullName: "Sophia Davis",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/women/3.jpg",
-  },
-  {
-    email: "ava.wilson@example.com",
-    fullName: "Ava Wilson",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/women/4.jpg",
-  },
-  {
-    email: "isabella.brown@example.com",
-    fullName: "Isabella Brown",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/women/5.jpg",
-  },
-  {
-    email: "mia.johnson@example.com",
-    fullName: "Mia Johnson",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/women/6.jpg",
-  },
-  {
-    email: "charlotte.williams@example.com",
-    fullName: "Charlotte Williams",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/women/7.jpg",
-  },
-  {
-    email: "amelia.garcia@example.com",
-    fullName: "Amelia Garcia",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/women/8.jpg",
-  },
-
-  // Male Users
-  {
-    email: "james.anderson@example.com",
-    fullName: "James Anderson",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/men/1.jpg",
-  },
-  {
-    email: "william.clark@example.com",
-    fullName: "William Clark",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/men/2.jpg",
-  },
-  {
-    email: "benjamin.taylor@example.com",
-    fullName: "Benjamin Taylor",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/men/3.jpg",
-  },
-  {
-    email: "lucas.moore@example.com",
-    fullName: "Lucas Moore",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/men/4.jpg",
-  },
-  {
-    email: "henry.jackson@example.com",
-    fullName: "Henry Jackson",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/men/5.jpg",
-  },
-  {
-    email: "alexander.martin@example.com",
-    fullName: "Alexander Martin",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/men/6.jpg",
-  },
-  {
-    email: "daniel.rodriguez@example.com",
-    fullName: "Daniel Rodriguez",
-    password: "123456",
-    profilePic: "https://randomuser.me/api/portraits/men/7.jpg",
-  },
+  ["emma_thompson", "Emma Thompson", "women/1"],
+  ["olivia_miller", "Olivia Miller", "women/2"],
+  ["sophia_davis", "Sophia Davis", "women/3"],
+  ["ava_wilson", "Ava Wilson", "women/4"],
+  ["isabella_brown", "Isabella Brown", "women/5"],
+  ["mia_johnson", "Mia Johnson", "women/6"],
+  ["charlotte_williams", "Charlotte Williams", "women/7"],
+  ["amelia_garcia", "Amelia Garcia", "women/8"],
+  ["james_anderson", "James Anderson", "men/1"],
+  ["william_clark", "William Clark", "men/2"],
+  ["benjamin_taylor", "Benjamin Taylor", "men/3"],
+  ["lucas_moore", "Lucas Moore", "men/4"],
+  ["henry_jackson", "Henry Jackson", "men/5"],
+  ["alexander_martin", "Alexander Martin", "men/6"],
+  ["daniel_rodriguez", "Daniel Rodriguez", "men/7"],
 ];
 
-const seedDatabase = async () => {
+async function seedDatabase() {
   try {
     await connectDB();
 
-    await User.insertMany(seedUsers);
-    console.log("Database seeded successfully");
+    for (const [username, fullName, portrait] of seedUsers) {
+      const password = await bcrypt.hash("123456", 12);
+      await User.updateOne(
+        { username },
+        {
+          $setOnInsert: {
+            username,
+            fullName,
+            password,
+            profilePic: `https://randomuser.me/api/portraits/${portrait}.jpg`,
+          },
+        },
+        { upsert: true }
+      );
+    }
+
+    console.log("Demo users are ready");
+    process.exitCode = 0;
   } catch (error) {
     console.error("Error seeding database:", error);
+    process.exitCode = 1;
+  } finally {
+    const mongoose = await import("mongoose");
+    await mongoose.default.disconnect();
   }
-};
+}
 
-// Call the function
 seedDatabase();

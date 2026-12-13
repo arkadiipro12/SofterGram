@@ -1,42 +1,72 @@
-# ✨ Full Stack Realtime Chat App ✨
+# Chatty
 
-![Demo App](/frontend/public/screenshot-for-readme.png)
+A realtime messaging app built with MongoDB, Express, React, Socket.IO, Tailwind CSS, DaisyUI, and Zustand.
 
-[Video Tutorial on Youtube](https://youtu.be/ntKkVrQqBYY)
+## Features
 
-Highlights:
+- Username-and-password registration and login.
+- Unique usernames with case-insensitive normalization.
+- Realtime direct messages and online presence.
+- Image messages and profile photos through Cloudinary.
+- Telegram-inspired chat layout with searchable contacts.
+- Light and dark chat themes.
 
-- 🌟 Tech stack: MERN + Socket.io + TailwindCSS + Daisy UI
-- 🎃 Authentication && Authorization with JWT
-- 👾 Real-time messaging with Socket.io
-- 🚀 Online user status
-- 👌 Global state management with Zustand
-- 🐞 Error handling both on the server and on the client
-- ⭐ At the end Deployment like a pro for FREE!
-- ⏳ And much more!
+## Requirements
 
-### Setup .env file
+- Node.js 20 or newer.
+- A MongoDB connection string.
+- A Cloudinary account for image uploads.
 
-```js
-MONGODB_URI=...
+## Environment
+
+Create `backend/.env`:
+
+```env
+MONGODB_URI=your_mongodb_connection_string
 PORT=5001
-JWT_SECRET=...
+JWT_SECRET=use_a_long_random_secret
 
-CLOUDINARY_CLOUD_NAME=...
-CLOUDINARY_API_KEY=...
-CLOUDINARY_API_SECRET=...
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_API_KEY=your_api_key
+CLOUDINARY_API_SECRET=your_api_secret
 
 NODE_ENV=development
+CLIENT_URL=http://localhost:5173
 ```
 
-### Build the app
+For a deployment where the frontend is hosted separately, set `CLIENT_URL` to its exact origin. Multiple comma-separated origins are supported. Keep the JWT secret and Cloudinary credentials private.
 
-```shell
+## Install and run locally
+
+From the repository root:
+
+```bash
+npm install --prefix backend
+npm install --prefix frontend
+npm run dev --prefix backend
+```
+
+In another terminal:
+
+```bash
+npm run dev --prefix frontend
+```
+
+The frontend runs on Vite's local development address and the API runs on port 5001.
+
+## Production build
+
+From the repository root:
+
+```bash
 npm run build
-```
-
-### Start the app
-
-```shell
 npm start
 ```
+
+The production backend serves the built frontend from the same origin.
+
+## Username migration
+
+On backend startup, the app runs an idempotent MongoDB migration before opening the HTTP server. Existing users are migrated from the old email field to usernames by using the email local-part. This preserves usernames previously stored as `username@mygram.local`; conflicting names receive a numeric suffix. User IDs, message links, and password hashes are preserved. Old demo-seed plaintext passwords are upgraded to bcrypt hashes.
+
+**Back up MongoDB before deploying this version.** After migration, registration and login use `username` and `password`; email is no longer used by the app.

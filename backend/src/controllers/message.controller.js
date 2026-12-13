@@ -1,18 +1,19 @@
 import User from "../models/user.model.js";
 import Message from "../models/message.model.js";
-
 import cloudinary from "../lib/cloudinary.js";
-import { getReceiverSocketId, io } from "../lib/socket.js";
+import { getReceiverSocketIds, io } from "../lib/socket.js";
 
 export const getUsersForSidebar = async (req, res) => {
   try {
     const loggedInUserId = req.user._id;
-    const filteredUsers = await User.find({ _id: { $ne: loggedInUserId } }).select("-password");
+    const filteredUsers = await User.find({ _id: { $ne: loggedInUserId } })
+      .select("-password")
+      .sort({ fullName: 1 });
 
-    res.status(200).json(filteredUsers);
+    return res.status(200).json(filteredUsers);
   } catch (error) {
-    console.error("Error in getUsersForSidebar: ", error.message);
-    res.status(500).json({ error: "Internal server error" });
+    console.error("Error in getUsersForSidebar:", error.message);
+    return res.status(500).json({ message: "Internal server error" });
   }
 };
 
@@ -26,45 +27,59 @@ export const getMessages = async (req, res) => {
         { senderId: myId, receiverId: userToChatId },
         { senderId: userToChatId, receiverId: myId },
       ],
-    });
+    }).sort({ createdAt: 1 });
 
-    res.status(200).json(messages);
+    return res.status(200).json(messages);
   } catch (error) {
-    console.log("Error in getMessages controller: ", error.message);
-    res.status(500).json({ error: "Internal server error" });
+    console.error("Error in getMessages controller:", error.message);
+    return res.status(500).json({ message: "Internal server error" });
   }
 };
 
 export const sendMessage = async (req, res) => {
   try {
-    const { text, image } = req.body;
+    const { text, image } = req.body || {};
     const { id: receiverId } = req.params;
     const senderId = req.user._id;
 
+    const receiver = await User.findById(receiverId).select("_id");
+    if (!receiver) {
+      return res.status(404).json({ message: "Recipient not found" });
+    }
+
+    const safeText = typeof text === "string" ? text.trim() : "";
+    const hasImage = typeof image === "string" && image.startsWith("data:image/");
+    if (!safeText && !hasImage) {
+      return res.status(400).json({ message: "A message or image is required" });
+    }
+    if (safeText.length > 5000) {
+      return res.status(400).json({ message: "Message is too long (maximum 5000 characters)" });
+    }
+    if (hasImage && image.length > 7_500_000) {
+      return res.status(413).json({ message: "Image is too large" });
+    }
+
     let imageUrl;
-    if (image) {
-      // Upload base64 image to cloudinary
+    if (hasImage) {
       const uploadResponse = await cloudinary.uploader.upload(image);
       imageUrl = uploadResponse.secure_url;
     }
 
-    const newMessage = new Message({
+    const newMessage = await Message.create({
       senderId,
       receiverId,
-      text,
+      text: safeText,
       image: imageUrl,
     });
 
-    await newMessage.save();
-
-    const receiverSocketId = getReceiverSocketId(receiverId);
-    if (receiverSocketId) {
-      io.to(receiverSocketId).emit("newMessage", newMessage);
+    const receiverSocketIds = getReceiverSocketIds(receiverId);
+    for (const socketId of receiverSocketIds) {
+      io.to(socketId).emit("newMessage", newMessage);
     }
 
-    res.status(201).json(newMessage);
+    return res.status(201).json(newMessage);
   } catch (error) {
-    console.log("Error in sendMessage controller: ", error.message);
-    res.status(500).json({ error: "Internal server error" });
+    console.error("Error in sendMessage controller:", error.message);
+    return res.status(500).json({ message: "Internal server error" });
   }
 };

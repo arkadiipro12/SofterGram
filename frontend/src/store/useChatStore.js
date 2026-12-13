@@ -3,6 +3,8 @@ import toast from "react-hot-toast";
 import { axiosInstance } from "../lib/axios";
 import { useAuthStore } from "./useAuthStore";
 
+const getErrorMessage = (error) => error?.response?.data?.message || "Something went wrong";
+
 export const useChatStore = create((set, get) => ({
   messages: [],
   users: [],
@@ -14,55 +16,66 @@ export const useChatStore = create((set, get) => ({
     set({ isUsersLoading: true });
     try {
       const res = await axiosInstance.get("/messages/users");
-      set({ users: res.data });
+      set({ users: Array.isArray(res.data) ? res.data : [] });
     } catch (error) {
-      toast.error(error.response.data.message);
+      toast.error(getErrorMessage(error));
     } finally {
       set({ isUsersLoading: false });
     }
   },
 
   getMessages: async (userId) => {
-    set({ isMessagesLoading: true });
+    set({ isMessagesLoading: true, messages: [] });
     try {
-      const res = await axiosInstance.get(`/messages/${userId}`);
-      set({ messages: res.data });
+      const res = await axiosInstance.get("/messages/" + userId);
+      if (String(get().selectedUser?._id) === String(userId)) {
+        set({ messages: Array.isArray(res.data) ? res.data : [] });
+      }
     } catch (error) {
-      toast.error(error.response.data.message);
+      toast.error(getErrorMessage(error));
     } finally {
-      set({ isMessagesLoading: false });
+      if (String(get().selectedUser?._id) === String(userId)) {
+        set({ isMessagesLoading: false });
+      }
     }
   },
+
   sendMessage: async (messageData) => {
-    const { selectedUser, messages } = get();
+    const { selectedUser } = get();
+    if (!selectedUser?._id) return false;
+
     try {
-      const res = await axiosInstance.post(`/messages/send/${selectedUser._id}`, messageData);
-      set({ messages: [...messages, res.data] });
+      const res = await axiosInstance.post("/messages/send/" + selectedUser._id, messageData);
+      if (String(get().selectedUser?._id) === String(selectedUser._id)) {
+        set((state) => ({ messages: [...state.messages, res.data] }));
+      }
+      return true;
     } catch (error) {
-      toast.error(error.response.data.message);
+      toast.error(getErrorMessage(error));
+      return false;
     }
   },
 
   subscribeToMessages: () => {
-    const { selectedUser } = get();
-    if (!selectedUser) return;
-
+    const selectedUserId = get().selectedUser?._id;
     const socket = useAuthStore.getState().socket;
+    if (!selectedUserId || !socket) return;
 
+    socket.off("newMessage");
     socket.on("newMessage", (newMessage) => {
-      const isMessageSentFromSelectedUser = newMessage.senderId === selectedUser._id;
-      if (!isMessageSentFromSelectedUser) return;
-
-      set({
-        messages: [...get().messages, newMessage],
-      });
+      if (String(newMessage.senderId) !== String(selectedUserId)) return;
+      set((state) => ({ messages: [...state.messages, newMessage] }));
     });
   },
 
   unsubscribeFromMessages: () => {
     const socket = useAuthStore.getState().socket;
-    socket.off("newMessage");
+    socket?.off("newMessage");
   },
 
-  setSelectedUser: (selectedUser) => set({ selectedUser }),
+  setSelectedUser: (selectedUser) => set({
+    selectedUser,
+    messages: [],
+    isMessagesLoading: false,
+  }),
 }));

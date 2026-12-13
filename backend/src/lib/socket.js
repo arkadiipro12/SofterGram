@@ -1,36 +1,68 @@
+import "dotenv/config";
+import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
 import http from "http";
 import express from "express";
 
 const app = express();
 const server = http.createServer(app);
+const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 const io = new Server(server, {
   cors: {
-    origin: ["http://localhost:5173"],
+    origin: allowedOrigins,
+    credentials: true,
   },
 });
 
-export function getReceiverSocketId(userId) {
-  return userSocketMap[userId];
+const userSocketMap = new Map();
+
+function getCookieValue(cookieHeader, cookieName) {
+  const prefix = `${cookieName}=`;
+  const entry = String(cookieHeader || "")
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+
+  return entry ? decodeURIComponent(entry.slice(prefix.length)) : null;
 }
 
-// used to store online users
-const userSocketMap = {}; // {userId: socketId}
+// Authenticate sockets with the same httpOnly JWT cookie as the REST API.
+io.use((socket, next) => {
+  try {
+    const token = getCookieValue(socket.handshake.headers.cookie, "jwt");
+    if (!token) return next(new Error("Unauthorized"));
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (!decoded?.userId) return next(new Error("Unauthorized"));
+
+    socket.data.userId = String(decoded.userId);
+    return next();
+  } catch {
+    return next(new Error("Unauthorized"));
+  }
+});
+
+export function getReceiverSocketIds(userId) {
+  return [...(userSocketMap.get(String(userId)) || [])];
+}
 
 io.on("connection", (socket) => {
-  console.log("A user connected", socket.id);
+  const userId = socket.data.userId;
+  const sockets = userSocketMap.get(userId) || new Set();
 
-  const userId = socket.handshake.query.userId;
-  if (userId) userSocketMap[userId] = socket.id;
-
-  // io.emit() is used to send events to all the connected clients
-  io.emit("getOnlineUsers", Object.keys(userSocketMap));
+  sockets.add(socket.id);
+  userSocketMap.set(userId, sockets);
+  io.emit("getOnlineUsers", [...userSocketMap.keys()]);
 
   socket.on("disconnect", () => {
-    console.log("A user disconnected", socket.id);
-    delete userSocketMap[userId];
-    io.emit("getOnlineUsers", Object.keys(userSocketMap));
+    const currentSockets = userSocketMap.get(userId);
+    currentSockets?.delete(socket.id);
+    if (currentSockets?.size === 0) userSocketMap.delete(userId);
+    io.emit("getOnlineUsers", [...userSocketMap.keys()]);
   });
 });
 
