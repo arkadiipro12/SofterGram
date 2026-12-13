@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Moon, Sun, Send, ShoppingBag, Power, Tag, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
@@ -16,7 +16,7 @@ const MyNicknames = () => {
   const [loading, setLoading] = useState(true);
   const [priceInputs, setPriceInputs] = useState({});
 
-  const loadItems = async () => {
+  const loadItems = useCallback(async () => {
     setLoading(true);
     try {
       const res = await axiosInstance.get("/marketplace/mine");
@@ -26,9 +26,11 @@ const MyNicknames = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { loadItems(); }, []);
+  useEffect(() => {
+    loadItems();
+  }, [loadItems]);
 
   const toggle = async (item) => {
     try {
