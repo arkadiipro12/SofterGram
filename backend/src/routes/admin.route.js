@@ -10,6 +10,7 @@ import {
   grantUsername,
   resolveOrder,
   revokeUsername,
+  refundOrder,
   updateInventoryItem,
   updateMarketplaceSettings,
 } from "../controllers/admin.controller.js";
@@ -30,6 +31,7 @@ router.get("/sales", getAdminSales);
 router.get("/settings", getMarketplaceSettings);
 router.put("/settings", updateMarketplaceSettings);
 router.get("/stats", getAdminStats);
+router.post("/orders/:id/refund", refundOrder);
 router.post("/orders/:id/:action", resolveOrder);
 
 export default router;

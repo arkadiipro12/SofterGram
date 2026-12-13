@@ -108,6 +108,13 @@ const AdminPage = () => {
     });
   };
 
+  const refundOrder = async (order) => {
+    await withBusy(order._id, async () => {
+      await axiosInstance.post(`/admin/orders/${order._id}/refund`);
+      toast.success("Telegram Stars refund completed");
+    });
+  };
+
   const updatePrice = async (item) => {
     const entered = window.prompt(
       `New price for @${item.username} (Telegram Stars):`,
@@ -229,6 +236,11 @@ const AdminPage = () => {
                   <Check size={15} /> Approve legacy
                 </button>
               )}
+              {order.status === "refund_required" && (
+                <button className="btn btn-error btn-sm" disabled={busyId === order._id} onClick={() => refundOrder(order)}>
+                  <Ban size={15} /> Retry Stars refund
+                </button>
+              )}
               {order.invoiceUrl && <a href={order.invoiceUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">Invoice</a>}
             </div>
           </article>
@@ -238,6 +250,7 @@ const AdminPage = () => {
 
       <section className="space-y-3">
         <div className="flex items-center gap-2"><History size={19} /><h2 className="text-xl font-semibold">Permanent sales history</h2><span className="badge badge-ghost">{sales.length}</span></div>
+        <p className="text-xs text-warning">All Telegram Stars are paid to the SofterGram bot. Seller payouts are not automatic in this version; the seller column is retained for audit/history.</p>
         {sales.length ? (
           <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
             <table className="table table-sm">

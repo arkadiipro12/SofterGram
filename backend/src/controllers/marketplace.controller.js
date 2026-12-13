@@ -4,6 +4,7 @@ import CollectibleUsername from "../models/collectibleUsername.model.js";
 import MarketplaceOrder from "../models/marketplaceOrder.model.js";
 import MarketplaceSettings from "../models/marketplaceSettings.model.js";
 import { telegramApi } from "../lib/telegram.js";
+import { isTelegramWebhookReady } from "../lib/telegramWebhookState.js";
 
 const publicCollectible = (item) => ({
   _id: item._id,
@@ -54,9 +55,14 @@ export const createStarsInvoice = async (req, res) => {
         message: "Link your Telegram account in Settings before buying with Telegram Stars.",
       });
     }
-    if (!process.env.TELEGRAM_BOT_TOKEN) {
+    if (
+      !process.env.TELEGRAM_BOT_TOKEN ||
+      !process.env.PUBLIC_BACKEND_URL ||
+      !process.env.TELEGRAM_WEBHOOK_SECRET ||
+      !isTelegramWebhookReady()
+    ) {
       return res.status(503).json({
-        message: "Telegram Stars payments are not configured on the server yet.",
+        message: "Telegram Stars checkout is unavailable until the secure payment webhook is configured.",
       });
     }
 

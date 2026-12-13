@@ -23,6 +23,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // Never cache authenticated API responses, invoices, payments or sockets.
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/socket.io/")) return;
 
   if (request.mode === "navigate") {
@@ -42,14 +43,21 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     caches.match(request).then((cached) => {
-      const network = fetch(request).then((response) => {
+      const refresh = fetch(request).then((response) => {
         if (response.ok) {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          return caches.open(CACHE_NAME)
+            .then((cache) => cache.put(request, copy))
+            .then(() => response);
         }
         return response;
       });
-      return cached || network;
+
+      if (cached) {
+        event.waitUntil(refresh.catch(() => {}));
+        return cached;
+      }
+      return refresh.catch(() => Response.error());
     })
   );
 });

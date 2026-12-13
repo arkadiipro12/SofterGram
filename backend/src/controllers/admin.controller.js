@@ -3,6 +3,7 @@ import CollectibleUsername from "../models/collectibleUsername.model.js";
 import MarketplaceOrder from "../models/marketplaceOrder.model.js";
 import MarketplaceSale from "../models/marketplaceSale.model.js";
 import MarketplaceSettings from "../models/marketplaceSettings.model.js";
+import { telegramApi } from "../lib/telegram.js";
 
 const normalizeUsername = (value) =>
   typeof value === "string" ? value.trim().replace(/^@/, "").toLowerCase() : "";
@@ -45,20 +46,22 @@ export const getAdminInventory = async (_req, res) => {
 export const createInventoryItem = async (req, res) => {
   const username = normalizeUsername(req.body?.username);
   const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
-  const settings = await getOrCreateSettings();
-  const suppliedPrice = req.body?.priceStars;
-  const priceStars = suppliedPrice === undefined || suppliedPrice === ""
-    ? settings.defaultPriceStars
-    : Number(suppliedPrice);
 
   if (!/^[a-z0-9_]{3,24}$/.test(username)) {
     return res.status(400).json({ message: "Username must contain 3–24 letters, numbers, or underscores" });
   }
-  if (!Number.isSafeInteger(priceStars) || priceStars < 1 || priceStars > 100000000) {
-    return res.status(400).json({ message: "Price must be a whole number of Telegram Stars" });
-  }
 
   try {
+    const settings = await getOrCreateSettings();
+    const suppliedPrice = req.body?.priceStars;
+    const priceStars = suppliedPrice === undefined || suppliedPrice === ""
+      ? settings.defaultPriceStars
+      : Number(suppliedPrice);
+
+    if (!Number.isSafeInteger(priceStars) || priceStars < 1 || priceStars > 100000000) {
+      return res.status(400).json({ message: "Price must be a whole number of Telegram Stars" });
+    }
+
     const existing = await User.findOne({ username }).select("_id");
     if (existing) {
       return res.status(409).json({ message: "This username is already used as a main SofterGram username" });
@@ -297,6 +300,39 @@ export const resolveOrder = async (req, res) => {
   } catch (error) {
     console.error("Could not resolve marketplace order:", error);
     return res.status(500).json({ message: "Could not update order" });
+  }
+};
+
+export const refundOrder = async (req, res) => {
+  try {
+    const order = await MarketplaceOrder.findOne({
+      _id: req.params.id,
+      status: "refund_required",
+    });
+    if (!order || !order.telegramPaymentChargeId || !order.telegramUserId) {
+      return res.status(404).json({ message: "Order is not waiting for a Telegram Stars refund" });
+    }
+
+    await telegramApi("refundStarPayment", {
+      user_id: Number(order.telegramUserId),
+      telegram_payment_charge_id: order.telegramPaymentChargeId,
+    });
+
+    order.status = "refunded";
+    order.resolvedBy = req.user._id;
+    order.resolvedAt = new Date();
+    order.adminNote = "Telegram Stars refund completed by administrator.";
+    await order.save();
+
+    await CollectibleUsername.updateOne(
+      { _id: order.collectibleUsernameId, status: "reserved", reservedBy: order.buyerId },
+      { $set: { status: "listed" }, $unset: { reservedBy: 1, reservedAt: 1 } }
+    );
+
+    return res.status(200).json({ message: "Telegram Stars refunded", order });
+  } catch (error) {
+    console.error("Admin refund failed:", error);
+    return res.status(502).json({ message: error.message || "Telegram Stars refund failed" });
   }
 };
 
