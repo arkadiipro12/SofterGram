@@ -1,31 +1,32 @@
 # SofterGram
 
-Realtime chat and username marketplace built with MongoDB, Express, React, Socket.IO, Tailwind CSS, DaisyUI, and Zustand.
+SofterGram is a realtime messaging app and username marketplace built with MongoDB, Express, React, Socket.IO, Tailwind CSS, DaisyUI, and Zustand.
 
 ## Features
 
-- Username-and-password accounts; the `@` prefix is optional.
+- Username-and-password accounts; `@` before a username is optional.
 - Multiple simultaneously remembered account sessions in one browser, with an account switcher.
-- Separate HttpOnly session cookies per account; browser storage contains account labels only, never JWTs.
-- Arbitrary non-empty passwords, including passwords longer than bcrypt's 72-byte input limit. New passwords are SHA-256 pre-hashed before bcrypt; existing bcrypt hashes remain compatible and upgrade on successful login.
-- Public username marketplace that can be browsed without signing in.
-- A new primary account username can claim a currently listed marketplace nickname; the listing is removed and pending marketplace requests are cancelled. Nicknames already reserved by a purchase request cannot be claimed until that request is resolved.
-- Optional verified Telegram account linking.
+- Separate HttpOnly session cookies per account.
+- Optional verified Telegram account linking using Telegram Login Widget.
 - Realtime direct messages and online presence.
 - Image messages and profile photos through Cloudinary.
-- Telegram-inspired chat layout with searchable contacts.
-- Light and dark themes.
-- Secondary SofterGram nicknames with admin tools.
+- Telegram-inspired chat layout and smooth light/dark appearance switch.
+- Public username marketplace.
+- Telegram Stars (XTR) checkout for digital username purchases.
+- MongoDB sales history written only after Telegram confirms a successful payment.
+- Admin controls for username listings, per-item Star prices, default Star price, orders, sales history, and all users.
+- Installable Progressive Web App (PWA) for desktop and mobile browsers.
 
 ## Requirements
 
 - Node.js 20 or newer.
 - MongoDB connection string.
 - Cloudinary account for image uploads.
+- A Telegram bot created with @BotFather for account linking and Stars payments.
 
 ## Environment
 
-Create `backend/.env`:
+Create `backend/.env` or configure the same variables in Render:
 
 ```env
 MONGODB_URI=your_mongodb_connection_string
@@ -39,10 +40,12 @@ CLOUDINARY_API_SECRET=your_api_secret
 NODE_ENV=development
 CLIENT_URL=http://localhost:5173
 
-# Telegram account linking (create a bot with @BotFather)
+# Telegram bot (same bot is used for login and Stars payments)
 TELEGRAM_BOT_TOKEN=your_bot_token
+TELEGRAM_WEBHOOK_SECRET=generate_a_private_random_secret
+PUBLIC_BACKEND_URL=https://your-backend.onrender.com
 
-# Admin account defaults: username @SofterX, display name Sonia.
+# Admin account defaults: username @SofterX, display name Sonia
 ADMIN_USERNAME=softerx
 ADMIN_DISPLAY_NAME=Sonia
 ADMIN_PASSWORD=use_a_private_random_password
@@ -54,9 +57,25 @@ Set this frontend build variable:
 VITE_TELEGRAM_BOT_USERNAME=your_bot_username_without_at
 ```
 
-In @BotFather, configure the Telegram Login Widget for your deployed website domain using `/setdomain`. The bot token belongs only on the backend and must never be added to a `VITE_*` variable.
+### Telegram configuration
 
-The admin account uses the username `@SofterX` and display name `Sonia` by default. The password is intentionally read from the private server environment rather than hard-coded in source code. Set `ADMIN_PASSWORD` in Render before deploying. A password such as `Sonia` is easy to guess and is not recommended for an administrator account. If a normal account named `softerx` already exists, it is promoted only when `ADMIN_PASSWORD` matches that account's current password.
+1. Create a bot with @BotFather and set its website domain using `/setdomain` for the Telegram Login Widget.
+2. Set `TELEGRAM_BOT_TOKEN` on the backend and `VITE_TELEGRAM_BOT_USERNAME` for the frontend build.
+3. Set `PUBLIC_BACKEND_URL` to the public HTTPS URL of the backend service.
+4. Set `TELEGRAM_WEBHOOK_SECRET` to a private random value containing only letters, numbers, underscores, or hyphens.
+5. On backend startup, SofterGram registers `/api/telegram/webhook` with Telegram using the secret token.
+
+Do not put the Telegram bot token in a `VITE_*` variable or frontend source code.
+
+### Telegram Stars checkout
+
+SofterGram sells digital username access, so checkout uses Telegram Stars and the `XTR` currency. When a user requests a nickname, the backend reserves it and creates a Telegram invoice link. Telegram sends a pre-checkout update, then sends a successful-payment update after the user pays. The backend validates the invoice payload, Telegram user ID, currency, amount, and reserved listing before assigning the nickname.
+
+A completed sale is written to the `marketplacesales` MongoDB collection with the username, buyer, seller (if any), Stars amount, Telegram charge ID, and sale timestamp. Duplicate Telegram webhook deliveries do not create duplicate sale records. Invalid or late payments are refunded using Telegram's `refundStarPayment` method.
+
+Telegram controls the actual value and purchase price of Stars. SofterGram admins can change how many Stars each nickname costs and set the default price for new listings; they cannot change Telegram's Star exchange value.
+
+The Telegram bot receives the Stars payment. This version records seller identity in the sales history, but it does not automatically distribute Stars or cash proceeds to third-party sellers. Do not promise seller payouts until a separate payout/settlement process is implemented.
 
 ## Install and run locally
 
@@ -81,28 +100,30 @@ npm run build
 npm start
 ```
 
-Set `CLIENT_URL` to the exact frontend origin when frontend and backend are hosted on different domains.
+Set `CLIENT_URL` to the exact frontend origin when frontend and backend are hosted on different domains. Set `PUBLIC_BACKEND_URL` to the backend's public HTTPS origin.
+
+## Install SofterGram as an app
+
+SofterGram includes a web app manifest and service worker. After it is deployed over HTTPS:
+
+- **Windows / macOS / Linux:** open the website in Chrome or Edge. Use the install icon in the address bar, or the browser menu → Install SofterGram.
+- **Android:** open the website in Chrome → menu → Install app (or Add to Home screen).
+- **iPhone / iPad:** open the website in Safari → Share → Add to Home Screen.
+
+This creates an installable PWA shortcut with a standalone app window. It is not yet a separately signed App Store or Google Play native application. Push notifications and app-store publishing are not included in this PWA update.
 
 ## Username migration
 
-The backend runs an idempotent MongoDB migration before accepting requests. It derives usernames from the legacy email local-part (including names previously entered as `username@mygram.local`), preserves user IDs/messages/password hashes, and upgrades plaintext demo-seed passwords to legacy bcrypt hashes. Those old password hashes are upgraded to the current scheme on the user's next successful login.
+The backend runs an idempotent MongoDB migration before accepting requests. It derives usernames from the legacy email local-part (including names previously entered as `username@mygram.local`), preserves user IDs/messages/password hashes, and upgrades old plaintext demo-seed passwords to a legacy bcrypt hash. Those old password hashes are upgraded to the current password scheme on the user's next successful login.
 
 **Back up MongoDB before deploying this version.**
 
 ## Multiple accounts
 
-Each logged-in account receives its own HttpOnly cookie named for its account ID. The frontend stores only the account ID, username, full name and avatar for the account switcher; authentication tokens and passwords are never stored in localStorage. Use the account menu in the navigation bar to add, switch, or log out of accounts.
+Each logged-in account receives a separate HttpOnly cookie named for that account ID. The frontend stores only the account ID, username, full name, and avatar for the account switcher; JWTs and passwords are never stored in localStorage.
 
-## Telegram account linking
+## Marketplace notes
 
-Telegram linking uses Telegram's official Login Widget. Users must explicitly approve the link; SofterGram verifies Telegram's HMAC signature server-side and rejects stale authorization data. Configure both `TELEGRAM_BOT_TOKEN` and `VITE_TELEGRAM_BOT_USERNAME`, then register the production website domain with @BotFather.
+The marketplace catalogue can be browsed without an account. Signing in and linking Telegram are required to buy with Stars. A purchase is completed only when Telegram confirms payment; a visual button click or a browser redirect does not count as a payment.
 
-Linking Telegram proves the Telegram identity belongs to the user. It does not give SofterGram permission to edit Telegram account usernames.
-
-## Secondary nicknames and marketplace
-
-The current marketplace manages additional **SofterGram** nicknames. It is publicly viewable without an account; signing in is required to request a purchase or manage owned nicknames. Users can activate, list and delist their extra SofterGram nicknames. Admins can issue, grant, revoke and price catalogue entries.
-
-A purchase request reserves a name but does not collect money. An administrator must independently verify payment before approving and assigning the name. The current version does not collect funds or automatically verify TON transactions.
-
-The catalogue nicknames are not Telegram Fragment collectibles or TON NFTs. Fragment is a separate service: it requires connecting the user's Telegram account and TON wallet, and ownership of real collectible usernames is transferred to the connected TON wallet. SofterGram's catalogue does not create or transfer Fragment assets. Visit [Fragment](https://fragment.com) for real Telegram collectible username purchases.
+Previously created catalogue entries are initialized with a default price of 100 Stars on migration. Admins can adjust each username's price and the default price for new inventory in the admin panel.

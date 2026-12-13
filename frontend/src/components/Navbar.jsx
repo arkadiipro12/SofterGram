@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore";
-import { LogOut, MessageSquare, Settings, User, ShoppingBag, ShieldCheck, ChevronDown, Plus, UserRoundPlus } from "lucide-react";
+import { LogOut, MessageSquare, Settings, User, ShoppingBag, ShieldCheck, ChevronDown, Plus, UserRoundPlus, Sun, Moon } from "lucide-react";
+import { useThemeStore } from "../store/useThemeStore";
 
 const Navbar = () => {
   const {
@@ -10,6 +11,7 @@ const Navbar = () => {
     activeAccountId,
     switchAccount,
   } = useAuthStore();
+  const { theme, toggleTheme } = useThemeStore();
 
   return (
     <header className="bg-base-100 border-b border-base-300 fixed w-full top-0 z-40 backdrop-blur-lg bg-base-100/80">
@@ -29,6 +31,15 @@ const Navbar = () => {
           </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="btn btn-ghost btn-circle btn-sm transition-transform duration-300 hover:rotate-12"
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              title={theme === "dark" ? "Light theme" : "Dark theme"}
+            >
+              {theme === "dark" ? <Moon size={19} className="transition-transform duration-300" /> : <Sun size={19} className="transition-transform duration-300" />}
+            </button>
             {authUser ? (
               <>
                 {authUser.role === "admin" && (

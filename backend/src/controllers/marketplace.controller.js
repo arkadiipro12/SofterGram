@@ -1,12 +1,15 @@
+import { randomUUID } from "node:crypto";
 import User from "../models/user.model.js";
 import CollectibleUsername from "../models/collectibleUsername.model.js";
 import MarketplaceOrder from "../models/marketplaceOrder.model.js";
+import MarketplaceSettings from "../models/marketplaceSettings.model.js";
+import { telegramApi } from "../lib/telegram.js";
 
 const publicCollectible = (item) => ({
   _id: item._id,
   username: item.username,
   description: item.description,
-  priceTon: item.priceTon,
+  priceStars: item.priceStars || 100,
   status: item.status,
   active: item.active,
   createdAt: item.createdAt,
@@ -19,7 +22,7 @@ export const getMarketplaceItems = async (_req, res) => {
       status: "listed",
       username: { $nin: primaryUsernames },
     })
-      .sort({ priceTon: 1, createdAt: -1 })
+      .sort({ priceStars: 1, createdAt: -1 })
       .lean();
     return res.status(200).json(items.map(publicCollectible));
   } catch (error) {
@@ -41,27 +44,39 @@ export const getMyCollectibles = async (req, res) => {
   }
 };
 
-export const requestPurchase = async (req, res) => {
+export const createStarsInvoice = async (req, res) => {
+  let reservedItem = null;
+  let order = null;
+
   try {
-    const item = await CollectibleUsername.findOne({
+    if (!req.user.telegramId) {
+      return res.status(409).json({
+        message: "Link your Telegram account in Settings before buying with Telegram Stars.",
+      });
+    }
+    if (!process.env.TELEGRAM_BOT_TOKEN) {
+      return res.status(503).json({
+        message: "Telegram Stars payments are not configured on the server yet.",
+      });
+    }
+
+    const listing = await CollectibleUsername.findOne({
       _id: req.params.id,
       status: "listed",
     });
-    if (!item) {
+    if (!listing) {
       return res.status(409).json({ message: "This username is no longer available" });
     }
-    if (String(item.ownerId || "") === String(req.user._id)) {
-      return res.status(409).json({ message: "You cannot purchase your own listing" });
+    if (String(listing.ownerId || "") === String(req.user._id)) {
+      return res.status(409).json({ message: "You cannot buy your own nickname" });
+    }
+    if (await User.exists({ username: listing.username })) {
+      await CollectibleUsername.deleteOne({ _id: listing._id, status: "listed" });
+      return res.status(409).json({ message: "This nickname has already been claimed as a main account username" });
     }
 
-    const alreadyPrimary = await User.exists({ username: item.username });
-    if (alreadyPrimary) {
-      await CollectibleUsername.deleteOne({ _id: item._id, status: "listed" });
-      return res.status(409).json({ message: "This username has already been claimed as a primary account name" });
-    }
-
-    const reserved = await CollectibleUsername.findOneAndUpdate(
-      { _id: item._id, status: "listed" },
+    reservedItem = await CollectibleUsername.findOneAndUpdate(
+      { _id: listing._id, status: "listed" },
       {
         $set: {
           status: "reserved",
@@ -72,43 +87,72 @@ export const requestPurchase = async (req, res) => {
       { new: true }
     );
 
-    if (!reserved) {
-      return res.status(409).json({ message: "This username is no longer available" });
+    if (!reservedItem) {
+      return res.status(409).json({ message: "This nickname was just reserved by someone else" });
     }
 
-    try {
-      const order = await MarketplaceOrder.create({
-        collectibleUsernameId: reserved._id,
-        buyerId: req.user._id,
-        priceTon: reserved.priceTon,
-      });
+    const priceStars = Math.max(1, Math.floor(Number(reservedItem.priceStars) || 100));
+    const payload = `sg_${randomUUID().replace(/-/g, "")}`;
 
-      return res.status(201).json({
-        message: "Purchase request created. The administrator must verify payment before the nickname is transferred.",
-        order: {
-          _id: order._id,
-          username: reserved.username,
-          priceTon: order.priceTon,
-          status: order.status,
-        },
-      });
-    } catch (error) {
-      await CollectibleUsername.updateOne(
-        { _id: reserved._id, status: "reserved", reservedBy: req.user._id },
-        { $set: { status: "listed" }, $unset: { reservedBy: 1, reservedAt: 1 } }
-      );
-      throw error;
-    }
+    order = await MarketplaceOrder.create({
+      collectibleUsernameId: reservedItem._id,
+      buyerId: req.user._id,
+      sellerId: reservedItem.ownerId || null,
+      priceStars,
+      status: "pending_payment",
+      invoicePayload: payload,
+      telegramUserId: String(req.user.telegramId),
+    });
+
+    const invoiceUrl = await telegramApi("createInvoiceLink", {
+      title: `@${reservedItem.username}`,
+      description: `Additional SofterGram username @${reservedItem.username}`,
+      payload,
+      currency: "XTR",
+      prices: [{ label: `@${reservedItem.username}`, amount: priceStars }],
+    });
+
+    order.invoiceUrl = invoiceUrl;
+    await order.save();
+
+    return res.status(201).json({
+      message: "Telegram Stars invoice is ready",
+      invoiceUrl,
+      order: {
+        _id: order._id,
+        username: reservedItem.username,
+        priceStars,
+        status: order.status,
+      },
+    });
   } catch (error) {
-    console.error("Purchase request failed:", error);
-    return res.status(500).json({ message: "Could not create purchase request" });
+    if (order?._id) {
+      await MarketplaceOrder.updateOne(
+        { _id: order._id, status: "pending_payment" },
+        { $set: { status: "cancelled", adminNote: "Invoice creation failed." } }
+      ).catch(() => {});
+    }
+    if (reservedItem?._id) {
+      await CollectibleUsername.updateOne(
+        { _id: reservedItem._id, status: "reserved", reservedBy: req.user._id },
+        { $set: { status: "listed" }, $unset: { reservedBy: 1, reservedAt: 1 } }
+      ).catch(() => {});
+    }
+
+    console.error("Stars invoice creation failed:", error);
+    const status = error?.code === "TELEGRAM_NOT_CONFIGURED" ? 503 : 500;
+    return res.status(status).json({
+      message: error?.code === "TELEGRAM_NOT_CONFIGURED"
+        ? "Telegram Stars are not configured on the server"
+        : "Could not create a Telegram Stars invoice",
+    });
   }
 };
 
 export const listMyCollectible = async (req, res) => {
-  const priceTon = Number(req.body?.priceTon);
-  if (!Number.isFinite(priceTon) || priceTon < 0.01 || priceTon > 1000000) {
-    return res.status(400).json({ message: "Price must be between 0.01 and 1,000,000 TON" });
+  const priceStars = Number(req.body?.priceStars);
+  if (!Number.isSafeInteger(priceStars) || priceStars < 1 || priceStars > 100000000) {
+    return res.status(400).json({ message: "Price must be a whole number of Telegram Stars" });
   }
 
   try {
@@ -124,7 +168,7 @@ export const listMyCollectible = async (req, res) => {
     }
 
     current.status = "listed";
-    current.priceTon = priceTon;
+    current.priceStars = priceStars;
     current.active = false;
     await current.save();
     return res.status(200).json(publicCollectible(current));
@@ -164,5 +208,35 @@ export const toggleCollectible = async (req, res) => {
   } catch (error) {
     console.error("Could not toggle username:", error);
     return res.status(500).json({ message: "Could not update username" });
+  }
+};
+
+export const getMyOrders = async (req, res) => {
+  try {
+    const orders = await MarketplaceOrder.find({ buyerId: req.user._id })
+      .populate("collectibleUsernameId", "username")
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+    return res.status(200).json(orders);
+  } catch (error) {
+    console.error("Could not load purchase history:", error);
+    return res.status(500).json({ message: "Could not load purchase history" });
+  }
+};
+
+export const getMarketplaceDefaults = async (_req, res) => {
+  try {
+    const settings = await MarketplaceSettings.findOneAndUpdate(
+      { key: "main" },
+      { $setOnInsert: { defaultPriceStars: 100 } },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    ).lean();
+    return res.status(200).json({
+      defaultPriceStars: settings.defaultPriceStars,
+    });
+  } catch (error) {
+    console.error("Could not load marketplace settings:", error);
+    return res.status(500).json({ message: "Could not load marketplace settings" });
   }
 };

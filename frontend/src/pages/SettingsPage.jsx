@@ -45,13 +45,13 @@ const MyNicknames = () => {
   };
 
   const list = async (item) => {
-    const priceTon = Number(priceInputs[item._id]);
-    if (!Number.isFinite(priceTon) || priceTon < 0.01) {
-      toast.error("Enter a valid price in TON");
+    const priceStars = Number(priceInputs[item._id]);
+    if (!Number.isFinite(priceStars) || priceStars < 0.01) {
+      toast.error("Enter a valid price in Stars");
       return;
     }
     try {
-      await axiosInstance.post(`/marketplace/${item._id}/list`, { priceTon });
+      await axiosInstance.post(`/marketplace/${item._id}/list`, { priceStars });
       toast.success("Nickname listed for sale");
       await loadItems();
     } catch (error) {
@@ -75,6 +75,7 @@ const MyNicknames = () => {
         <div>
           <h3 className="font-semibold">My additional nicknames</h3>
           <p className="mt-1 text-sm text-base-content/60">Your secondary SofterGram usernames.</p>
+      <p className="mt-2 text-xs text-warning">Telegram Stars paid for a user-listed nickname are received by the SofterGram bot. Seller payouts are not automated in this version.</p>
         </div>
         <Link to="/marketplace" className="btn btn-primary btn-sm"><ShoppingBag size={15} /> Marketplace</Link>
       </div>
@@ -88,7 +89,7 @@ const MyNicknames = () => {
               <div>
                 <p className="font-semibold">@{item.username}</p>
                 <p className="text-xs text-base-content/60">
-                  {item.status === "listed" ? `Listed · ${item.priceTon} TON` : item.active ? "Active alias" : "Inactive alias"}
+                  {item.status === "listed" ? `Listed · ${item.priceStars} Stars` : item.active ? "Active alias" : "Inactive alias"}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -106,7 +107,7 @@ const MyNicknames = () => {
                       min="0.01"
                       step="0.01"
                       className="input input-bordered input-xs w-24"
-                      placeholder="Price TON"
+                      placeholder="Price in Stars"
                       value={priceInputs[item._id] || ""}
                       onChange={(event) => setPriceInputs((current) => ({ ...current, [item._id]: event.target.value }))}
                     />

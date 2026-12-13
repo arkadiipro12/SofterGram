@@ -5,10 +5,12 @@ import cors from "cors";
 import path from "path";
 
 import { connectDB } from "./lib/db.js";
+import { configureTelegramWebhook } from "./controllers/telegram.controller.js";
 import authRoutes from "./routes/auth.route.js";
 import messageRoutes from "./routes/message.route.js";
 import marketplaceRoutes from "./routes/marketplace.route.js";
 import adminRoutes from "./routes/admin.route.js";
+import telegramRoutes from "./routes/telegram.route.js";
 import { app, server } from "./lib/socket.js";
 
 const PORT = Number(process.env.PORT) || 5001;
@@ -27,6 +29,7 @@ app.use(
   })
 );
 
+app.use("/api/telegram", telegramRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/marketplace", marketplaceRoutes);
@@ -44,6 +47,9 @@ async function startServer() {
     await connectDB();
     server.listen(PORT, () => {
       console.log(`Server is running on port ${PORT}`);
+      configureTelegramWebhook().catch((error) => {
+        console.error("Could not configure Telegram webhook:", error.message);
+      });
     });
   } catch (error) {
     console.error("Server startup failed:", error);

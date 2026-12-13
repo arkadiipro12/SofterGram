@@ -17,11 +17,20 @@ const collectibleUsernameSchema = new mongoose.Schema(
       default: "",
       maxlength: 280,
     },
-    priceTon: {
+    priceStars: {
       type: Number,
       required: true,
+      min: 1,
+      max: 100000000,
+      default: 100,
+    },
+    // Kept temporarily so records created by the former TON-price version
+    // remain readable. New marketplace transactions exclusively use Stars.
+    priceTon: {
+      type: Number,
       min: 0.01,
       max: 1000000,
+      default: undefined,
     },
     status: {
       type: String,

@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "SofterGram",
+  "short_name": "SofterGram",
+  "description": "SofterGram chat and username marketplace",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#0e1621",
+  "theme_color": "#3390ec",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/softergram.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/softergram.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

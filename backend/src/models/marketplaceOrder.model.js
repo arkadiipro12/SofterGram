@@ -14,16 +14,59 @@ const marketplaceOrderSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    sellerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    // New orders use Telegram Stars (XTR). priceTon is legacy-only.
+    priceStars: {
+      type: Number,
+      min: 1,
+      max: 100000000,
+      default: undefined,
+    },
     priceTon: {
       type: Number,
-      required: true,
       min: 0.01,
+      default: undefined,
     },
     status: {
       type: String,
-      enum: ["pending", "processing", "approved", "rejected", "cancelled"],
-      default: "pending",
+      enum: [
+        "pending",
+        "processing",
+        "approved",
+        "rejected",
+        "cancelled",
+        "pending_payment",
+        "processing_payment",
+        "sold",
+        "refund_required",
+        "refunded",
+      ],
+      default: "pending_payment",
       index: true,
+    },
+    invoicePayload: {
+      type: String,
+      default: undefined,
+    },
+    invoiceUrl: {
+      type: String,
+      default: "",
+    },
+    telegramUserId: {
+      type: String,
+      default: "",
+    },
+    telegramPaymentChargeId: {
+      type: String,
+      default: undefined,
+    },
+    paymentReceivedAt: {
+      type: Date,
+      default: null,
     },
     resolvedBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -41,6 +84,15 @@ const marketplaceOrderSchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
+);
+
+marketplaceOrderSchema.index(
+  { invoicePayload: 1 },
+  { unique: true, sparse: true, name: "marketplace_invoice_payload_1" }
+);
+marketplaceOrderSchema.index(
+  { telegramPaymentChargeId: 1 },
+  { unique: true, sparse: true, name: "telegram_payment_charge_1" }
 );
 
 const MarketplaceOrder = mongoose.model("MarketplaceOrder", marketplaceOrderSchema);
