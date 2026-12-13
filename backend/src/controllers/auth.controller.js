@@ -96,7 +96,6 @@ export const logout = (_req, res) => {
     secure: process.env.NODE_ENV !== "development",
   };
 
-  // Remove both the new root cookie and the path-scoped cookie from legacy builds.
   res.clearCookie("jwt", { ...cookieOptions, path: "/" });
   res.clearCookie("jwt", { ...cookieOptions, path: "/api/auth" });
   return res.status(200).json({ message: "Logged out successfully" });
@@ -130,4 +129,9 @@ export const updateProfile = async (req, res) => {
   }
 };
 
-export const checkAuth = (req, res) => res.status(200).json(publicUser(req.user));
+export const checkAuth = (req, res) => {
+  // Refreshes legacy path-scoped JWT cookies into the root-scoped cookie so
+  // existing sessions can immediately reach /api/messages and Socket.IO.
+  generateToken(req.user._id, res);
+  return res.status(200).json(publicUser(req.user));
+};
