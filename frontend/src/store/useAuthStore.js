@@ -87,6 +87,30 @@ export const useAuthStore = create((set, get) => ({
     }
   },
 
+  linkTelegram: async (payload) => {
+    try {
+      const res = await axiosInstance.post("/auth/telegram/link", payload);
+      set({ authUser: res.data });
+      toast.success("Telegram account linked");
+      return true;
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Could not link Telegram"));
+      return false;
+    }
+  },
+
+  unlinkTelegram: async () => {
+    try {
+      const res = await axiosInstance.delete("/auth/telegram/link");
+      set({ authUser: res.data });
+      toast.success("Telegram account unlinked");
+      return true;
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Could not unlink Telegram"));
+      return false;
+    }
+  },
+
   connectSocket: () => {
     const { authUser, socket } = get();
     if (!authUser?._id || socket) return;

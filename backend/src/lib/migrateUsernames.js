@@ -21,10 +21,6 @@ function usernameFromLegacyEmail(email, userId) {
   return candidate;
 }
 
-/**
- * One-time, repeatable migration from the old email-based schema.
- * Older builds stored entered usernames as username@mygram.local.
- */
 export async function migrateLegacyUsernames() {
   let indexes = [];
 
@@ -34,8 +30,6 @@ export async function migrateLegacyUsernames() {
     if (error?.code !== 26 && error?.codeName !== "NamespaceNotFound") throw error;
   }
 
-  // Remove obsolete email indexes and any incompatible username index left
-  // by an interrupted/previous rollout. The canonical index is recreated below.
   for (const index of indexes) {
     const isLegacyEmailIndex = index.key?.email === 1;
     const isIncompatibleUsernameIndex =
@@ -88,8 +82,6 @@ export async function migrateLegacyUsernames() {
     migrated += 1;
   }
 
-  // Accounts created by the old demo seed stored the sample password as
-  // plain text. Upgrade only non-bcrypt values; real account hashes stay intact.
   const passwordUsers = await User.collection
     .find({ password: { $type: "string" } }, { projection: { _id: 1, password: 1 } })
     .toArray();
@@ -106,7 +98,6 @@ export async function migrateLegacyUsernames() {
     passwordsUpgraded += 1;
   }
 
-  // Email is no longer part of the account model.
   await User.collection.updateMany(
     { email: { $exists: true } },
     { $unset: { email: "" } }
@@ -115,6 +106,10 @@ export async function migrateLegacyUsernames() {
   await User.collection.createIndex(
     { username: 1 },
     { unique: true, name: "username_1" }
+  );
+  await User.collection.createIndex(
+    { telegramId: 1 },
+    { unique: true, sparse: true, name: "telegramId_1" }
   );
 
   console.log(

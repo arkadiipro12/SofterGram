@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
 import { migrateLegacyUsernames } from "./migrateUsernames.js";
+import { ensureAdminAccount } from "./adminBootstrap.js";
+import "../models/collectibleUsername.model.js";
+import "../models/marketplaceOrder.model.js";
 
 export const connectDB = async () => {
   if (!process.env.MONGODB_URI) {
@@ -9,7 +12,11 @@ export const connectDB = async () => {
   const connection = await mongoose.connect(process.env.MONGODB_URI);
   console.log(`MongoDB connected: ${connection.connection.host}`);
 
-  // Do this before accepting requests so every account has a username.
   await migrateLegacyUsernames();
+  await mongoose.connection.collection("collectibleusernames").createIndex(
+    { username: 1 },
+    { unique: true, name: "username_1" }
+  );
+  await ensureAdminAccount();
   return connection;
 };

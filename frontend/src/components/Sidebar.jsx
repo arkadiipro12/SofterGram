@@ -22,9 +22,11 @@ const Sidebar = () => {
     const query = search.trim().replace(/^@/, "").toLowerCase();
     return users.filter((user) => {
       const matchesOnline = !showOnlineOnly || onlineUsers.includes(user._id);
+      const aliases = Array.isArray(user.collectibleUsernames) ? user.collectibleUsernames : [];
       const matchesSearch = !query
         || user.username?.toLowerCase().includes(query)
-        || user.fullName?.toLowerCase().includes(query);
+        || user.fullName?.toLowerCase().includes(query)
+        || aliases.some((alias) => alias.toLowerCase().includes(query));
       return matchesOnline && matchesSearch;
     });
   }, [users, onlineUsers, showOnlineOnly, search]);
@@ -86,6 +88,7 @@ const Sidebar = () => {
         {filteredUsers.map((user) => {
           const isOnline = onlineUsers.includes(user._id);
           const isSelected = selectedUser?._id === user._id;
+          const aliases = Array.isArray(user.collectibleUsernames) ? user.collectibleUsernames : [];
           return (
             <button
               key={user._id}
@@ -107,7 +110,7 @@ const Sidebar = () => {
                   {isOnline && <span className="text-[10px] font-medium" style={{ color: "#36a963" }}>online</span>}
                 </span>
                 <span className="mt-1 block truncate text-xs" style={{ color: "var(--tg-muted)" }}>
-                  @{user.username || "user"}
+                  @{user.username || "user"}{aliases.length ? ` · @${aliases[0]}` : ""}
                 </span>
               </span>
             </button>

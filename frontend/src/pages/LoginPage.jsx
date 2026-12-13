@@ -12,7 +12,7 @@ const LoginPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     await login({
-      username: formData.username.trim().toLowerCase(),
+      username: formData.username.trim().replace(/^@/, "").toLowerCase(),
       password: formData.password,
     });
   };
@@ -49,9 +49,9 @@ const LoginPage = () => {
                   spellCheck="false"
                   required
                   minLength={3}
-                  maxLength={24}
-                  pattern="[A-Za-z0-9_]{3,24}"
-                  title="Use 3–24 letters, numbers, or underscores"
+                  maxLength={25}
+                  pattern="@?[A-Za-z0-9_]{3,24}"
+                  title="Use 3–24 letters, numbers, or underscores. The @ prefix is optional."
                   className="input input-bordered w-full pl-10"
                   placeholder="your_username"
                   value={formData.username}

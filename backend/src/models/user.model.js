@@ -28,11 +28,40 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    role: {
+      type: String,
+      enum: ["user", "admin"],
+      default: "user",
+    },
+    telegramId: {
+      type: String,
+      default: undefined,
+    },
+    telegramUsername: {
+      type: String,
+      default: "",
+    },
+    telegramFirstName: {
+      type: String,
+      default: "",
+    },
+    telegramPhotoUrl: {
+      type: String,
+      default: "",
+    },
+    telegramLinkedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true, autoIndex: false }
 );
 
 userSchema.index({ username: 1 }, { unique: true, name: "username_1" });
+userSchema.index(
+  { telegramId: 1 },
+  { unique: true, sparse: true, name: "telegramId_1" }
+);
 
 const User = mongoose.model("User", userSchema);
 

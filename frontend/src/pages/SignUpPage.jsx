@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import AuthImagePattern from "../components/AuthImagePattern";
 import toast from "react-hot-toast";
 
-const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,24}$/;
+const USERNAME_PATTERN = /^@?[a-zA-Z0-9_]{3,24}$/;
 
 const SignUpPage = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -16,13 +16,13 @@ const SignUpPage = () => {
     e.preventDefault();
 
     const fullName = formData.fullName.trim();
-    const username = formData.username.trim().toLowerCase();
+    const username = formData.username.trim().replace(/^@/, "").toLowerCase();
 
     if (fullName.length < 2 || fullName.length > 60) {
       toast.error("Full name must contain 2–60 characters");
       return;
     }
-    if (!USERNAME_PATTERN.test(username)) {
+    if (!USERNAME_PATTERN.test(formData.username.trim())) {
       toast.error("Username must be 3–24 letters, numbers, or underscores");
       return;
     }
@@ -90,9 +90,9 @@ const SignUpPage = () => {
                   spellCheck="false"
                   required
                   minLength={3}
-                  maxLength={24}
-                  pattern="[A-Za-z0-9_]{3,24}"
-                  title="Use 3–24 letters, numbers, or underscores"
+                  maxLength={25}
+                  pattern="@?[A-Za-z0-9_]{3,24}"
+                  title="Use 3–24 letters, numbers, or underscores. The @ prefix is optional."
                   className="input input-bordered w-full pl-10"
                   placeholder="your_username"
                   value={formData.username}

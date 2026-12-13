@@ -1,16 +1,37 @@
 import User from "../models/user.model.js";
 import Message from "../models/message.model.js";
+import CollectibleUsername from "../models/collectibleUsername.model.js";
 import cloudinary from "../lib/cloudinary.js";
 import { getReceiverSocketIds, io } from "../lib/socket.js";
 
 export const getUsersForSidebar = async (req, res) => {
   try {
     const loggedInUserId = req.user._id;
-    const filteredUsers = await User.find({ _id: { $ne: loggedInUserId } })
+    const users = await User.find({ _id: { $ne: loggedInUserId } })
       .select("-password")
       .sort({ fullName: 1 });
 
-    return res.status(200).json(filteredUsers);
+    const userIds = users.map((user) => user._id);
+    const aliases = await CollectibleUsername.find({
+      ownerId: { $in: userIds },
+      status: "owned",
+      active: true,
+    }).select("username ownerId");
+
+    const aliasesByOwner = new Map();
+    for (const alias of aliases) {
+      const key = String(alias.ownerId);
+      const current = aliasesByOwner.get(key) || [];
+      current.push(alias.username);
+      aliasesByOwner.set(key, current);
+    }
+
+    const result = users.map((user) => ({
+      ...user.toObject(),
+      collectibleUsernames: aliasesByOwner.get(String(user._id)) || [],
+    }));
+
+    return res.status(200).json(result);
   } catch (error) {
     console.error("Error in getUsersForSidebar:", error.message);
     return res.status(500).json({ message: "Internal server error" });

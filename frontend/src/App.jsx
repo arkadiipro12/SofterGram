@@ -9,6 +9,8 @@ import SignUpPage from "./pages/SignUpPage";
 import LoginPage from "./pages/LoginPage";
 import SettingsPage from "./pages/SettingsPage";
 import ProfilePage from "./pages/ProfilePage";
+import MarketplacePage from "./pages/MarketplacePage";
+import AdminPage from "./pages/AdminPage";
 import { useAuthStore } from "./store/useAuthStore";
 import { useChatStore } from "./store/useChatStore";
 import { useThemeStore } from "./store/useThemeStore";
@@ -42,8 +44,10 @@ const App = () => {
           <Route path="/" element={authUser ? <HomePage /> : <Navigate to="/login" replace />} />
           <Route path="/signup" element={!authUser ? <SignUpPage /> : <Navigate to="/" replace />} />
           <Route path="/login" element={!authUser ? <LoginPage /> : <Navigate to="/" replace />} />
-          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings" element={authUser ? <SettingsPage /> : <Navigate to="/login" replace />} />
           <Route path="/profile" element={authUser ? <ProfilePage /> : <Navigate to="/login" replace />} />
+          <Route path="/marketplace" element={authUser ? <MarketplacePage /> : <Navigate to="/login" replace />} />
+          <Route path="/admin" element={authUser?.role === "admin" ? <AdminPage /> : <Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
