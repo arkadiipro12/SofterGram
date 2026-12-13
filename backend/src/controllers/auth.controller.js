@@ -27,19 +27,16 @@ export const signup = async (req, res) => {
     if (!fullName || !username || !password) {
       return res.status(400).json({ message: "All fields are required" });
     }
-
     if (fullName.length < 2 || fullName.length > 60) {
       return res.status(400).json({ message: "Name must contain 2–60 characters" });
     }
-
     if (!USERNAME_PATTERN.test(username)) {
       return res.status(400).json({
         message: "Username must be 3–24 characters and contain only letters, numbers, or underscores",
       });
     }
-
     if (password.length < 6 || Buffer.byteLength(password, "utf8") > 72) {
-      return res.status(400).json({ message: "Password must contain 6–72 bytes" });
+      return res.status(400).json({ message: "Password must contain at least 6 characters and no more than 72 UTF-8 bytes" });
     }
 
     const existingUser = await User.findOne({ username }).select("_id");
@@ -48,11 +45,7 @@ export const signup = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
-    const newUser = await User.create({
-      fullName,
-      username,
-      password: hashedPassword,
-    });
+    const newUser = await User.create({ fullName, username, password: hashedPassword });
 
     generateToken(newUser._id, res);
     return res.status(201).json(publicUser(newUser));
@@ -60,7 +53,6 @@ export const signup = async (req, res) => {
     if (error?.code === 11000) {
       return res.status(409).json({ message: "This username is already taken" });
     }
-
     console.error("Error in signup controller:", error);
     return res.status(500).json({ message: "Internal server error" });
   }
@@ -75,7 +67,6 @@ export const login = async (req, res) => {
     if (!username || !password) {
       return res.status(400).json({ message: "Username and password are required" });
     }
-
     if (!USERNAME_PATTERN.test(username)) {
       return res.status(401).json({ message: "Incorrect username or password" });
     }
@@ -99,12 +90,15 @@ export const login = async (req, res) => {
 };
 
 export const logout = (_req, res) => {
-  res.clearCookie("jwt", {
+  const cookieOptions = {
     httpOnly: true,
     sameSite: "strict",
     secure: process.env.NODE_ENV !== "development",
-    path: "/",
-  });
+  };
+
+  // Remove both the new root cookie and the path-scoped cookie from legacy builds.
+  res.clearCookie("jwt", { ...cookieOptions, path: "/" });
+  res.clearCookie("jwt", { ...cookieOptions, path: "/api/auth" });
   return res.status(200).json({ message: "Logged out successfully" });
 };
 
@@ -115,7 +109,6 @@ export const updateProfile = async (req, res) => {
     if (typeof profilePic !== "string" || !profilePic.startsWith("data:image/")) {
       return res.status(400).json({ message: "A valid profile image is required" });
     }
-
     if (profilePic.length > 7_500_000) {
       return res.status(413).json({ message: "Profile image is too large" });
     }
@@ -130,7 +123,6 @@ export const updateProfile = async (req, res) => {
     if (!updatedUser) {
       return res.status(404).json({ message: "User not found" });
     }
-
     return res.status(200).json(publicUser(updatedUser));
   } catch (error) {
     console.error("Error in update profile:", error);
