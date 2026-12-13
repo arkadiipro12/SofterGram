@@ -58,9 +58,9 @@ export const signup = async (req, res) => {
     }
 
     const marketplaceItem = await CollectibleUsername.findOne({ username });
-    if (marketplaceItem?.status === "reserved") {
+    if (marketplaceItem && marketplaceItem.status !== "listed") {
       return res.status(409).json({
-        message: "This username has a pending purchase and cannot be claimed right now",
+        message: "This additional nickname is owned or reserved and cannot be claimed as a primary username",
       });
     }
 
